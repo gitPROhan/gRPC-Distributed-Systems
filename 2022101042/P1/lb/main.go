@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"log"
 	"net"
 	"sync"
@@ -76,7 +75,7 @@ func (s *server) ReportLoad(ctx context.Context, req *lbpb.ServerLoad) (*lbpb.Lo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadStatus[req.ServerAddress] = int(req.Load)
-	log.Printf("Server %s reports load: %d\n", req.ServerAddress, req.Load)
+	// log.Printf("Server %s reports load: %d\n", req.ServerAddress, req.Load)
 	return &lbpb.LoadResponse{Message: "Load Updated"}, nil
 }
 
@@ -89,10 +88,10 @@ func (s *server) GetServer(ctx context.Context, req *lbpb.Void) (*lbpb.LBRespons
 		return &lbpb.LBResponse{ServerAddress: ""}, nil
 	}
 
-	fmt.Println("Available servers from etcd:")
-	for _, server := range servers {
-		fmt.Println(server)
-	}
+	// fmt.Println("Available servers from etcd:")
+	// for _, server := range servers {
+	// 	fmt.Println(server)
+	// }
 
 	var selectedServer string
 	switch s.Strategy {

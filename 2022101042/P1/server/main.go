@@ -79,7 +79,7 @@ func startLoadReporting(serverAddress string, s *server) {
 	client := lbpb.NewLoadBalancerClient(conn)
 
 	for {
-		time.Sleep(2 * time.Second) // Send load report every 2 seconds
+		time.Sleep(1 * time.Second) // Send load report every 2 seconds
 
 		_, err := client.ReportLoad(context.Background(), &lbpb.ServerLoad{
 			ServerAddress: serverAddress,
@@ -88,7 +88,7 @@ func startLoadReporting(serverAddress string, s *server) {
 		if err != nil {
 			log.Printf("Failed to report load: %v", err)
 		} else {
-			log.Printf("Reported load: %d for server %s\n", s.load, serverAddress)
+			// log.Printf("Reported load: %d for server %s\n", s.load, serverAddress)
 		}
 	}
 }
