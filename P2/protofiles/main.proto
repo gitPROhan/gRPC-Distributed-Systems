@@ -10,7 +10,7 @@ service MapReduceService {
 }
 
 message RequestTaskRequest {
-    string worker_id = 1;
+    string WorkerId = 1;
 }
 
 message RequestTaskResponse {
@@ -18,7 +18,7 @@ message RequestTaskResponse {
 }
 
 message ReportTaskCompletionRequest {
-    string worker_id = 1;
+    string WorkerId = 1;
     string status = 2;
 }
 

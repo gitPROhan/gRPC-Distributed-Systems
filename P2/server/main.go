@@ -9,22 +9,23 @@ import (
 	"os/exec"
 	"sync"
 
-	pb "github.com/gitPROhan/P2/protofiles"
-
 	"google.golang.org/grpc"
+	pb "github.com/gitPROhan/P2/protofiles"
 )
 
+// server implements the MapReduceService.
 type server struct {
 	pb.UnimplementedMapReduceServiceServer
 }
 
 func (s *server) RequestTask(ctx context.Context, req *pb.RequestTaskRequest) (*pb.RequestTaskResponse, error) {
-	log.Printf("Master: Received task request from worker %s", req.Worker_id)
+	log.Printf("Master: Received task request from worker %s", req.WorkerId)
+	// Return a dummy task message.
 	return &pb.RequestTaskResponse{Task: "dummy task"}, nil
 }
 
 func (s *server) ReportTaskCompletion(ctx context.Context, req *pb.ReportTaskCompletionRequest) (*pb.ReportTaskCompletionResponse, error) {
-	log.Printf("Master: Received task completion from worker %s with status: %s", req.Worker_id, req.Status)
+	log.Printf("Master: Received task completion from worker %s with status: %s", req.WorkerId, req.Status)
 	return &pb.ReportTaskCompletionResponse{Message: "Task reported"}, nil
 }
 

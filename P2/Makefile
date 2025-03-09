@@ -3,16 +3,17 @@ PROTO_FILES = $(PROTO_DIR)/main.proto
 
 .PHONY: all proto server client clean
 
-all: proto server client
+all: proto
 
 proto:
-	protoc --go_out=. --go-grpc_out=. $(PROTO_FILES)
+	protoc --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. $(PROTO_FILES)
 
 server:
-	go build -o server/server ./server
+	go run ./server/main.go
 
 client:
-	go build -o client/client ./client
+	go run ./client/main.go
 
 clean:
-	rm -f server/server client/client
+	# Clean up generated proto files.
+	rm -f $(PROTO_DIR)/*.pb.go
