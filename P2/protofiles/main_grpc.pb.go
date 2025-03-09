@@ -19,15 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	MapReduceService_RequestTask_FullMethodName          = "/mapreduce.MapReduceService/RequestTask"
-	MapReduceService_ReportTaskCompletion_FullMethodName = "/mapreduce.MapReduceService/ReportTaskCompletion"
+	MapReduceService_RequestTask_FullMethodName          = "/mappreduce.MapReduceService/RequestTask"
+	MapReduceService_ReportTaskCompletion_FullMethodName = "/mappreduce.MapReduceService/ReportTaskCompletion"
 )
 
 // MapReduceServiceClient is the client API for MapReduceService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MapReduceServiceClient interface {
-	RequestTask(ctx context.Context, in *RequestTaskRequest, opts ...grpc.CallOption) (*RequestTaskResponse, error)
+	RequestTask(ctx context.Context, in *TaskRequest, opts ...grpc.CallOption) (*Task, error)
 	ReportTaskCompletion(ctx context.Context, in *ReportTaskCompletionRequest, opts ...grpc.CallOption) (*ReportTaskCompletionResponse, error)
 }
 
@@ -39,9 +39,9 @@ func NewMapReduceServiceClient(cc grpc.ClientConnInterface) MapReduceServiceClie
 	return &mapReduceServiceClient{cc}
 }
 
-func (c *mapReduceServiceClient) RequestTask(ctx context.Context, in *RequestTaskRequest, opts ...grpc.CallOption) (*RequestTaskResponse, error) {
+func (c *mapReduceServiceClient) RequestTask(ctx context.Context, in *TaskRequest, opts ...grpc.CallOption) (*Task, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RequestTaskResponse)
+	out := new(Task)
 	err := c.cc.Invoke(ctx, MapReduceService_RequestTask_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func (c *mapReduceServiceClient) ReportTaskCompletion(ctx context.Context, in *R
 // All implementations must embed UnimplementedMapReduceServiceServer
 // for forward compatibility.
 type MapReduceServiceServer interface {
-	RequestTask(context.Context, *RequestTaskRequest) (*RequestTaskResponse, error)
+	RequestTask(context.Context, *TaskRequest) (*Task, error)
 	ReportTaskCompletion(context.Context, *ReportTaskCompletionRequest) (*ReportTaskCompletionResponse, error)
 	mustEmbedUnimplementedMapReduceServiceServer()
 }
@@ -75,7 +75,7 @@ type MapReduceServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedMapReduceServiceServer struct{}
 
-func (UnimplementedMapReduceServiceServer) RequestTask(context.Context, *RequestTaskRequest) (*RequestTaskResponse, error) {
+func (UnimplementedMapReduceServiceServer) RequestTask(context.Context, *TaskRequest) (*Task, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RequestTask not implemented")
 }
 func (UnimplementedMapReduceServiceServer) ReportTaskCompletion(context.Context, *ReportTaskCompletionRequest) (*ReportTaskCompletionResponse, error) {
@@ -103,7 +103,7 @@ func RegisterMapReduceServiceServer(s grpc.ServiceRegistrar, srv MapReduceServic
 }
 
 func _MapReduceService_RequestTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RequestTaskRequest)
+	in := new(TaskRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func _MapReduceService_RequestTask_Handler(srv interface{}, ctx context.Context,
 		FullMethod: MapReduceService_RequestTask_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MapReduceServiceServer).RequestTask(ctx, req.(*RequestTaskRequest))
+		return srv.(MapReduceServiceServer).RequestTask(ctx, req.(*TaskRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -142,7 +142,7 @@ func _MapReduceService_ReportTaskCompletion_Handler(srv interface{}, ctx context
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var MapReduceService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "mapreduce.MapReduceService",
+	ServiceName: "mappreduce.MapReduceService",
 	HandlerType: (*MapReduceServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{

@@ -9,7 +9,7 @@ proto:
 	protoc --go_out=paths=source_relative:. --go-grpc_out=paths=source_relative:. $(PROTO_FILES)
 
 server:
-	go run ./server/main.go
+	go run ./server/main.go $(ARGS)
 
 client:
 	go run ./client/main.go

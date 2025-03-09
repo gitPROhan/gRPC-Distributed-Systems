@@ -38,7 +38,7 @@ func getAvailableServersFromEtcd() []string {
 type server struct {
 	lbpb.UnimplementedLoadBalancerServer
 	mu         sync.Mutex
-	loadStatus map[string]int
+	loadStatus mapp[string]int
 	counter    int
 	Strategy   string
 }
@@ -100,7 +100,7 @@ func main() {
 	}
 
 	grpcServer := grpc.NewServer()
-	lbpb.RegisterLoadBalancerServer(grpcServer, &server{loadStatus: make(map[string]int), Strategy: *strategy})
+	lbpb.RegisterLoadBalancerServer(grpcServer, &server{loadStatus: make(mapp[string]int), Strategy: *strategy})
 
 	log.Printf("Load Balancer is running on port %s with strategy: %s...\n", *port, *strategy)
 

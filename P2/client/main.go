@@ -3,7 +3,12 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
+	"hash/fnv"
+	"io/ioutil"
 	"log"
+	"os"
+	"strings"
 	"time"
 
 	pb "github.com/gitPROhan/P2/protofiles"
@@ -12,38 +17,127 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
+func ihash(s string) int {
+	h := fnv.New32a()
+	h.Write([]byte(s))
+	return int(h.Sum32() & 0x7fffffff)
+}
+
+func mapp(workerID int, numReduce int) error {
+	inputFile := fmt.Sprintf("dataset/%d.txt", workerID)
+	data, err := ioutil.ReadFile(inputFile)
+	if err != nil {
+		return fmt.Errorf("failed to read file %s: %v", inputFile, err)
+	}
+	words := strings.Fields(string(data))
+
+	outputFiles := make([]*os.File, numReduce)
+	for i := 0; i < numReduce; i++ {
+		fileName := fmt.Sprintf("dataset/pairs_%d.txt", i)
+		f, err := os.OpenFile(fileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			return fmt.Errorf("failed to open file %s: %v", fileName, err)
+		}
+		outputFiles[i] = f
+		defer f.Close()
+	}
+
+	for _, word := range words {
+		idx := ihash(word) % numReduce
+		_, err := fmt.Fprintf(outputFiles[idx], "%s %d\n", word, 1)
+		if err != nil {
+			return fmt.Errorf("failed to write to file pairs_%d: %v", idx, err)
+		}
+	}
+
+	log.Printf("Worker %d: Completed mappping; processed %d words", workerID, len(words))
+	return nil
+}
+
+func reduce(workerID int) error {
+	inputFile := fmt.Sprintf("dataset/pairs_%d.txt", workerID)
+	data, err := os.ReadFile(inputFile)
+	if err != nil {
+		// If the file does not exist, simply return nil.
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("failed to read file %s: %v", inputFile, err)
+	}
+
+	counts := make(map[string]int)
+	lines := strings.Split(string(data), "\n")
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts := strings.Fields(line)
+		if len(parts) > 0 {
+			word := parts[0]
+			counts[word]++
+		}
+	}
+
+	outputFile := "dataset/out.txt"
+	out, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return fmt.Errorf("failed to open file %s: %v", outputFile, err)
+	}
+	defer out.Close()
+
+	for word, count := range counts {
+		_, err := fmt.Fprintf(out, "%s %d\n", word, count)
+		if err != nil {
+			return fmt.Errorf("failed to write to output file: %v", err)
+		}
+	}
+	return nil
+}
+
 func main() {
-	workerID := flag.String("worker_id", "0", "Worker ID")
+	workerID := flag.Int("worker_id", 0, "Worker ID")
 	flag.Parse()
 
 	conn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		log.Fatalf("Could not connect to Load Balancer")
+		log.Fatalf("Could not connect to Master")
 	}
 	defer conn.Close()
 	client := pb.NewMapReduceServiceClient(conn)
 
-	// Request a task.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req := &pb.RequestTaskRequest{WorkerId: *workerID}
+	req := &pb.TaskRequest{WorkerId: int32(*workerID)}
 	res, err := client.RequestTask(ctx, req)
 	if err != nil {
-		log.Fatalf("Worker %s: error requesting task: %v", *workerID, err)
+		log.Fatalf("Worker %d: error requesting task: %v", *workerID, err)
 	}
-	log.Printf("Worker %s: Received task: %s", *workerID, res.Task)
+	numReduce := res.NumReduce
 
-	// Simulate task processing.
-	time.Sleep(2 * time.Second)
+	log.Printf("Worker %d: Received task: %s", *workerID, res.Task)
+	if res.Task == "mapper" {
+		mapp(*workerID, int(numReduce))
+		reportReq := &pb.ReportTaskCompletionRequest{
+			WorkerId: int32(*workerID),
+			Status:   "mapping_done",
+		}
+		_, err := client.ReportTaskCompletion(ctx, reportReq)
+		if err != nil {
+			log.Fatalf("Worker %d: error reporting completion: %v", *workerID, err)
+		}
+	}
 
-	// Report task completion.
+	res.Task = "reducer"
+	reduce(*workerID)
+
 	reportReq := &pb.ReportTaskCompletionRequest{
-		WorkerId: *workerID,
+		WorkerId: int32(*workerID),
 		Status:   "completed",
 	}
 	reportRes, err := client.ReportTaskCompletion(ctx, reportReq)
 	if err != nil {
-		log.Fatalf("Worker %s: error reporting completion: %v", *workerID, err)
+		log.Fatalf("Worker %d: error reporting completion: %v", *workerID, err)
 	}
-	log.Printf("Worker %s: Report response: %s", *workerID, reportRes.Message)
+	log.Printf("Worker %d: Report response: %s", *workerID, reportRes.Message)
 }
