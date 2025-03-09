@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package mapreduce;
+
+option go_package = "github.com/gitPROhan/P2/protofiles";
+
+service MapReduceService {
+    rpc RequestTask(RequestTaskRequest) returns (RequestTaskResponse);
+    rpc ReportTaskCompletion(ReportTaskCompletionRequest) returns (ReportTaskCompletionResponse);
+}
+
+message RequestTaskRequest {
+    string worker_id = 1;
+}
+
+message RequestTaskResponse {
+    string task = 1;
+}
+
+message ReportTaskCompletionRequest {
+    string worker_id = 1;
+    string status = 2;
+}
+
+message ReportTaskCompletionResponse {
+    string message = 1;
+}

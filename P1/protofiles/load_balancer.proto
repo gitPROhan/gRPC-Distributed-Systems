@@ -7,7 +7,6 @@ option go_package = "github.com/gitPROhan/P1/protofiles";
 service LoadBalancer {
     rpc GetServer (Void) returns (LBResponse);
     rpc ReportLoad (ServerLoad) returns (LoadResponse);
-    rpc RegisterServer (ServerInfo) returns (RegisterResponse);
 }
 
 service BackendServer {
@@ -15,10 +14,6 @@ service BackendServer {
 }
 
 message Void {}
-
-// message LBRequest {
-//     string strategy = 1;  // "pick_first", "round_robin", "least_load"
-// }
 
 message LBResponse {
     string server_address = 1;
@@ -35,18 +30,8 @@ message LoadResponse {
 
 message ComputeRequest {
     int32 data = 1;
-    string strategy = 2;
 }
 
 message ComputeResponse {
     int32 result = 1;
 }
-
-message ServerInfo {
-    string server_address = 1;
-}
-
-message RegisterResponse {
-    string message = 1;
-}
-

@@ -29,7 +29,6 @@ func main() {
 
 	serverClient := lbpb.NewBackendServerClient(serverConn)
 	result, _ := serverClient.ComputeTask(context.Background(), &lbpb.ComputeRequest{Data: 10})
-	// time.Sleep(10 * time.Second)
 
 	fmt.Println("Result:", result.Result)
 }

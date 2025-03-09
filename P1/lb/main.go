@@ -13,7 +13,6 @@ import (
 	"google.golang.org/grpc"
 )
 
-// Get live servers from etcd
 func getAvailableServersFromEtcd() []string {
 	cli, err := clientv3.New(clientv3.Config{
 		Endpoints:   []string{"localhost:2379"},
@@ -42,33 +41,6 @@ type server struct {
 	loadStatus map[string]int
 	counter    int
 	Strategy   string
-}
-
-// Register server with etcd using a TTL lease
-func (s *server) RegisterServer(ctx context.Context, req *lbpb.ServerInfo) (*lbpb.RegisterResponse, error) {
-	cli, err := clientv3.New(clientv3.Config{
-		Endpoints:   []string{"localhost:2379"},
-		DialTimeout: 5 * time.Second,
-	})
-	if err != nil {
-		log.Fatalf("Failed to connect to etcd: %v", err)
-	}
-	defer cli.Close()
-
-	// Create a lease with a TTL of 10 seconds
-	leaseResp, err := cli.Grant(context.Background(), 10)
-	if err != nil {
-		log.Fatalf("Failed to create lease: %v", err)
-	}
-
-	// Register server with the lease
-	_, err = cli.Put(context.Background(), "/servers/"+req.ServerAddress, req.ServerAddress, clientv3.WithLease(leaseResp.ID))
-	if err != nil {
-		log.Fatalf("Failed to register server in etcd: %v", err)
-	}
-
-	log.Printf("Registered server: %s with lease ID %d\n", req.ServerAddress, leaseResp.ID)
-	return &lbpb.RegisterResponse{Message: "Server Registered"}, nil
 }
 
 func (s *server) ReportLoad(ctx context.Context, req *lbpb.ServerLoad) (*lbpb.LoadResponse, error) {
@@ -118,7 +90,6 @@ func (s *server) GetServer(ctx context.Context, req *lbpb.Void) (*lbpb.LBRespons
 }
 
 func main() {
-	// Parse command-line arguments
 	port := flag.String("port", "50050", "Port to run the load balancer on")
 	strategy := flag.String("strategy", "round_robin", "Load balancing strategy (pick_first, round_robin, least_load)")
 	flag.Parse()

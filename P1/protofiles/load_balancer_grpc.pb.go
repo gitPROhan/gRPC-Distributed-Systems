@@ -19,9 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	LoadBalancer_GetServer_FullMethodName      = "/loadbalancer.LoadBalancer/GetServer"
-	LoadBalancer_ReportLoad_FullMethodName     = "/loadbalancer.LoadBalancer/ReportLoad"
-	LoadBalancer_RegisterServer_FullMethodName = "/loadbalancer.LoadBalancer/RegisterServer"
+	LoadBalancer_GetServer_FullMethodName  = "/loadbalancer.LoadBalancer/GetServer"
+	LoadBalancer_ReportLoad_FullMethodName = "/loadbalancer.LoadBalancer/ReportLoad"
 )
 
 // LoadBalancerClient is the client API for LoadBalancer service.
@@ -30,7 +29,6 @@ const (
 type LoadBalancerClient interface {
 	GetServer(ctx context.Context, in *Void, opts ...grpc.CallOption) (*LBResponse, error)
 	ReportLoad(ctx context.Context, in *ServerLoad, opts ...grpc.CallOption) (*LoadResponse, error)
-	RegisterServer(ctx context.Context, in *ServerInfo, opts ...grpc.CallOption) (*RegisterResponse, error)
 }
 
 type loadBalancerClient struct {
@@ -61,23 +59,12 @@ func (c *loadBalancerClient) ReportLoad(ctx context.Context, in *ServerLoad, opt
 	return out, nil
 }
 
-func (c *loadBalancerClient) RegisterServer(ctx context.Context, in *ServerInfo, opts ...grpc.CallOption) (*RegisterResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RegisterResponse)
-	err := c.cc.Invoke(ctx, LoadBalancer_RegisterServer_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // LoadBalancerServer is the server API for LoadBalancer service.
 // All implementations must embed UnimplementedLoadBalancerServer
 // for forward compatibility.
 type LoadBalancerServer interface {
 	GetServer(context.Context, *Void) (*LBResponse, error)
 	ReportLoad(context.Context, *ServerLoad) (*LoadResponse, error)
-	RegisterServer(context.Context, *ServerInfo) (*RegisterResponse, error)
 	mustEmbedUnimplementedLoadBalancerServer()
 }
 
@@ -93,9 +80,6 @@ func (UnimplementedLoadBalancerServer) GetServer(context.Context, *Void) (*LBRes
 }
 func (UnimplementedLoadBalancerServer) ReportLoad(context.Context, *ServerLoad) (*LoadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReportLoad not implemented")
-}
-func (UnimplementedLoadBalancerServer) RegisterServer(context.Context, *ServerInfo) (*RegisterResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterServer not implemented")
 }
 func (UnimplementedLoadBalancerServer) mustEmbedUnimplementedLoadBalancerServer() {}
 func (UnimplementedLoadBalancerServer) testEmbeddedByValue()                      {}
@@ -154,24 +138,6 @@ func _LoadBalancer_ReportLoad_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _LoadBalancer_RegisterServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ServerInfo)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(LoadBalancerServer).RegisterServer(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: LoadBalancer_RegisterServer_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(LoadBalancerServer).RegisterServer(ctx, req.(*ServerInfo))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // LoadBalancer_ServiceDesc is the grpc.ServiceDesc for LoadBalancer service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -186,10 +152,6 @@ var LoadBalancer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportLoad",
 			Handler:    _LoadBalancer_ReportLoad_Handler,
-		},
-		{
-			MethodName: "RegisterServer",
-			Handler:    _LoadBalancer_RegisterServer_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
