@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"hash/fnv"
-	"io/ioutil"
 	"log"
 	"os"
 	"strings"
@@ -25,7 +24,7 @@ func ihash(s string) int {
 
 func mapp(workerID int, numReduce int) error {
 	inputFile := fmt.Sprintf("dataset/%d.txt", workerID)
-	data, err := ioutil.ReadFile(inputFile)
+	data, err := os.ReadFile(inputFile)
 	if err != nil {
 		return fmt.Errorf("failed to read file %s: %v", inputFile, err)
 	}
@@ -58,7 +57,6 @@ func reduce(workerID int) error {
 	inputFile := fmt.Sprintf("dataset/pairs_%d.txt", workerID)
 	data, err := os.ReadFile(inputFile)
 	if err != nil {
-		// If the file does not exist, simply return nil.
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -128,7 +126,13 @@ func main() {
 		}
 	}
 
-	res.Task = "reducer"
+	for res.Task != "reducer" {
+		res, err = client.RequestTask(ctx, req)
+		if err != nil {
+			log.Fatalf("Worker %d: error requesting task: %v", *workerID, err)
+		}
+		time.Sleep(1 * time.Second)
+	}
 	reduce(*workerID)
 
 	reportReq := &pb.ReportTaskCompletionRequest{

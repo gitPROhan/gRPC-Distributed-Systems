@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package payment;
+
+option go_package = "github.com/gitPROhan/P3/protofiles";
+
+service Gateway {
+    rpc Authenticate (AuthRequest) returns (AuthResponse);
+    rpc ForwardPayment (PaymentRequest) returns (PaymentResponse);
+}
+
+service BankServer {
+    rpc ProcessPayment (BankPaymentRequest) returns (PaymentResponse);
+}
+
+message AuthRequest {
+    string username = 1;
+    string password = 2;
+}
+
+message AuthResponse {
+    bool success = 1;
+    string message = 2;
+    string account_number = 3;
+}
+
+message PaymentRequest {
+    string account_number = 1;
+    double amount = 2;
+}
+
+message BankPaymentRequest {
+    string account_number = 1;
+    double amount = 2;
+}
+
+message PaymentResponse {
+    bool success = 1;
+    string message = 2;
+}

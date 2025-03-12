@@ -2,7 +2,7 @@
 
 NUM_SERVERS=15
 
-NUM_CLIENTS=100
+NUM_CLIENTS=20
 
 LOG_DIR="logs"
 mkdir -p $LOG_DIR
