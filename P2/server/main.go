@@ -24,7 +24,7 @@ type server struct {
 
 func (s *server) RequestTask(ctx context.Context, req *pb.TaskRequest) (*pb.Task, error) {
 	taskAssigned := "mapper"
-	if req.WorkerId >= s.numFiles {
+	if s.mappingDoneCount == s.numFiles {
 		taskAssigned = "reducer"
 	}
 	log.Printf("Master: Received task request from worker %d", req.WorkerId)
@@ -39,6 +39,26 @@ func (s *server) ReportTaskCompletion(ctx context.Context, req *pb.ReportTaskCom
 		s.mappingDoneMu.Unlock()
 	}
 	return &pb.ReportTaskCompletionResponse{Message: "Task reported"}, nil
+}
+
+func SpawnWorkers(numWorkers int) {
+	var wg sync.WaitGroup
+	for i := 0; i < numWorkers; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			cmd := exec.Command("go", "run", "./client/main.go", fmt.Sprintf("--worker_id=%d", id))
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+			if err := cmd.Start(); err != nil {
+				log.Printf("Master: failed to start worker %d: %v", id, err)
+				return
+			}
+			log.Printf("Master: Spawned worker %d", id)
+			cmd.Wait()
+		}(i)
+	}
+	wg.Wait()
 }
 
 func main() {
@@ -76,23 +96,8 @@ func main() {
 		}
 	}()
 
-	var wg sync.WaitGroup
-	for i := 0; i < max(*numFiles, *numReducers); i++ {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
-			cmd := exec.Command("go", "run", "./client/main.go", fmt.Sprintf("--worker_id=%d", id))
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			if err := cmd.Start(); err != nil {
-				log.Printf("Master: failed to start worker %d: %v", id, err)
-				return
-			}
-			log.Printf("Master: Spawned worker %d", id)
-			cmd.Wait()
-		}(i)
-	}
+	SpawnWorkers(*numFiles)
+	SpawnWorkers(*numReducers)
 
-	wg.Wait()
 	log.Println("Master: All workers have completed their tasks.")
 }

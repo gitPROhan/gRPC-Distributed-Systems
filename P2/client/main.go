@@ -124,24 +124,15 @@ func main() {
 		if err != nil {
 			log.Fatalf("Worker %d: error reporting completion: %v", *workerID, err)
 		}
-	}
-
-	for res.Task != "reducer" {
-		res, err = client.RequestTask(ctx, req)
-		if err != nil {
-			log.Fatalf("Worker %d: error requesting task: %v", *workerID, err)
+	} else {
+		reduce(*workerID)
+		reportReq := &pb.ReportTaskCompletionRequest{
+			WorkerId: int32(*workerID),
+			Status:   "completed",
 		}
-		time.Sleep(1 * time.Second)
+		_, err := client.ReportTaskCompletion(ctx, reportReq)
+		if err != nil {
+			log.Fatalf("Worker %d: error reporting completion: %v", *workerID, err)
+		}
 	}
-	reduce(*workerID)
-
-	reportReq := &pb.ReportTaskCompletionRequest{
-		WorkerId: int32(*workerID),
-		Status:   "completed",
-	}
-	reportRes, err := client.ReportTaskCompletion(ctx, reportReq)
-	if err != nil {
-		log.Fatalf("Worker %d: error reporting completion: %v", *workerID, err)
-	}
-	log.Printf("Worker %d: Report response: %s", *workerID, reportRes.Message)
 }
