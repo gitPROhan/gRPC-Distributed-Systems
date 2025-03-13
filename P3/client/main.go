@@ -15,7 +15,6 @@ import (
 )
 
 func main() {
-	// Load CA certificate
 	caCert, err := os.ReadFile("certificates/ca.crt")
 	if err != nil {
 		log.Fatalf("Could not read CA certificate: %v", err)
@@ -26,12 +25,11 @@ func main() {
 		log.Fatalf("Failed to add CA certificate")
 	}
 
-	// Create TLS credentials using the CA certificate pool
 	creds := credentials.NewTLS(&tls.Config{
 		RootCAs: caCertPool,
 	})
 
-	conn, err := grpc.Dial("localhost:50052", grpc.WithTransportCredentials(creds))
+	conn, err := grpc.NewClient("localhost:50052", grpc.WithTransportCredentials(creds))
 	if err != nil {
 		log.Fatalf("Failed to connect to gateway: %v", err)
 	}
@@ -39,26 +37,28 @@ func main() {
 
 	client := pb.NewGatewayClient(conn)
 
-	// Authenticate with the gateway
-	authRes, err := client.Authenticate(context.Background(), &pb.AuthRequest{
-		Username: "user1",
-		Password: "password123",
-	})
-	if err != nil {
-		log.Fatalf("Authentication failed: %v", err)
-	}
+	var authRes *pb.AuthResponse
+	for {
+		var username, password string
+		fmt.Print("Enter username: ")
+		fmt.Scanln(&username)
+		fmt.Print("Enter password: ")
+		fmt.Scanln(&password)
 
-	fmt.Println("Authentication:", authRes.Message)
-
-	if authRes.Success {
-		// Forward the payment request through the gateway
-		paymentRes, err := client.ForwardPayment(context.Background(), &pb.PaymentRequest{
-			AccountNumber: authRes.AccountNumber,
-			Amount:        100.00,
+		authRes, err = client.Authenticate(context.Background(), &pb.AuthRequest{
+			Username: username,
+			Password: password,
 		})
 		if err != nil {
-			log.Fatalf("Payment failed: %v", err)
+			log.Printf("Authentication failed: %v", err)
+		} else if !authRes.Success {
+			log.Println("Authentication failed, invalid credentials.")
+		} else {
+			break
 		}
-		fmt.Println("Payment:", paymentRes.Message)
 	}
+
+	fmt.Println("Authentication Successful:")
+	fmt.Println("Account number:", authRes.AccountNumber)
+
 }

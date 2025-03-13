@@ -19,8 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Gateway_Authenticate_FullMethodName   = "/payment.Gateway/Authenticate"
-	Gateway_ForwardPayment_FullMethodName = "/payment.Gateway/ForwardPayment"
+	Gateway_Authenticate_FullMethodName            = "/payment.Gateway/Authenticate"
+	Gateway_RegisterBankWithGateway_FullMethodName = "/payment.Gateway/RegisterBankWithGateway"
 )
 
 // GatewayClient is the client API for Gateway service.
@@ -28,7 +28,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type GatewayClient interface {
 	Authenticate(ctx context.Context, in *AuthRequest, opts ...grpc.CallOption) (*AuthResponse, error)
-	ForwardPayment(ctx context.Context, in *PaymentRequest, opts ...grpc.CallOption) (*PaymentResponse, error)
+	RegisterBankWithGateway(ctx context.Context, in *BankInfo, opts ...grpc.CallOption) (*BankRegResponse, error)
 }
 
 type gatewayClient struct {
@@ -49,10 +49,10 @@ func (c *gatewayClient) Authenticate(ctx context.Context, in *AuthRequest, opts 
 	return out, nil
 }
 
-func (c *gatewayClient) ForwardPayment(ctx context.Context, in *PaymentRequest, opts ...grpc.CallOption) (*PaymentResponse, error) {
+func (c *gatewayClient) RegisterBankWithGateway(ctx context.Context, in *BankInfo, opts ...grpc.CallOption) (*BankRegResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PaymentResponse)
-	err := c.cc.Invoke(ctx, Gateway_ForwardPayment_FullMethodName, in, out, cOpts...)
+	out := new(BankRegResponse)
+	err := c.cc.Invoke(ctx, Gateway_RegisterBankWithGateway_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (c *gatewayClient) ForwardPayment(ctx context.Context, in *PaymentRequest, 
 // for forward compatibility.
 type GatewayServer interface {
 	Authenticate(context.Context, *AuthRequest) (*AuthResponse, error)
-	ForwardPayment(context.Context, *PaymentRequest) (*PaymentResponse, error)
+	RegisterBankWithGateway(context.Context, *BankInfo) (*BankRegResponse, error)
 	mustEmbedUnimplementedGatewayServer()
 }
 
@@ -78,8 +78,8 @@ type UnimplementedGatewayServer struct{}
 func (UnimplementedGatewayServer) Authenticate(context.Context, *AuthRequest) (*AuthResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Authenticate not implemented")
 }
-func (UnimplementedGatewayServer) ForwardPayment(context.Context, *PaymentRequest) (*PaymentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ForwardPayment not implemented")
+func (UnimplementedGatewayServer) RegisterBankWithGateway(context.Context, *BankInfo) (*BankRegResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterBankWithGateway not implemented")
 }
 func (UnimplementedGatewayServer) mustEmbedUnimplementedGatewayServer() {}
 func (UnimplementedGatewayServer) testEmbeddedByValue()                 {}
@@ -120,20 +120,20 @@ func _Gateway_Authenticate_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Gateway_ForwardPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PaymentRequest)
+func _Gateway_RegisterBankWithGateway_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BankInfo)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(GatewayServer).ForwardPayment(ctx, in)
+		return srv.(GatewayServer).RegisterBankWithGateway(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Gateway_ForwardPayment_FullMethodName,
+		FullMethod: Gateway_RegisterBankWithGateway_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(GatewayServer).ForwardPayment(ctx, req.(*PaymentRequest))
+		return srv.(GatewayServer).RegisterBankWithGateway(ctx, req.(*BankInfo))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -150,112 +150,70 @@ var Gateway_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Gateway_Authenticate_Handler,
 		},
 		{
-			MethodName: "ForwardPayment",
-			Handler:    _Gateway_ForwardPayment_Handler,
+			MethodName: "RegisterBankWithGateway",
+			Handler:    _Gateway_RegisterBankWithGateway_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "protofiles/main.proto",
 }
 
-const (
-	BankServer_ProcessPayment_FullMethodName = "/payment.BankServer/ProcessPayment"
-)
-
-// BankServerClient is the client API for BankServer service.
+// BankClient is the client API for Bank service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-type BankServerClient interface {
-	ProcessPayment(ctx context.Context, in *BankPaymentRequest, opts ...grpc.CallOption) (*PaymentResponse, error)
+type BankClient interface {
 }
 
-type bankServerClient struct {
+type bankClient struct {
 	cc grpc.ClientConnInterface
 }
 
-func NewBankServerClient(cc grpc.ClientConnInterface) BankServerClient {
-	return &bankServerClient{cc}
+func NewBankClient(cc grpc.ClientConnInterface) BankClient {
+	return &bankClient{cc}
 }
 
-func (c *bankServerClient) ProcessPayment(ctx context.Context, in *BankPaymentRequest, opts ...grpc.CallOption) (*PaymentResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PaymentResponse)
-	err := c.cc.Invoke(ctx, BankServer_ProcessPayment_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// BankServerServer is the server API for BankServer service.
-// All implementations must embed UnimplementedBankServerServer
+// BankServer is the server API for Bank service.
+// All implementations must embed UnimplementedBankServer
 // for forward compatibility.
-type BankServerServer interface {
-	ProcessPayment(context.Context, *BankPaymentRequest) (*PaymentResponse, error)
-	mustEmbedUnimplementedBankServerServer()
+type BankServer interface {
+	mustEmbedUnimplementedBankServer()
 }
 
-// UnimplementedBankServerServer must be embedded to have
+// UnimplementedBankServer must be embedded to have
 // forward compatible implementations.
 //
 // NOTE: this should be embedded by value instead of pointer to avoid a nil
 // pointer dereference when methods are called.
-type UnimplementedBankServerServer struct{}
+type UnimplementedBankServer struct{}
 
-func (UnimplementedBankServerServer) ProcessPayment(context.Context, *BankPaymentRequest) (*PaymentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ProcessPayment not implemented")
-}
-func (UnimplementedBankServerServer) mustEmbedUnimplementedBankServerServer() {}
-func (UnimplementedBankServerServer) testEmbeddedByValue()                    {}
+func (UnimplementedBankServer) mustEmbedUnimplementedBankServer() {}
+func (UnimplementedBankServer) testEmbeddedByValue()              {}
 
-// UnsafeBankServerServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to BankServerServer will
+// UnsafeBankServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to BankServer will
 // result in compilation errors.
-type UnsafeBankServerServer interface {
-	mustEmbedUnimplementedBankServerServer()
+type UnsafeBankServer interface {
+	mustEmbedUnimplementedBankServer()
 }
 
-func RegisterBankServerServer(s grpc.ServiceRegistrar, srv BankServerServer) {
-	// If the following call pancis, it indicates UnimplementedBankServerServer was
+func RegisterBankServer(s grpc.ServiceRegistrar, srv BankServer) {
+	// If the following call pancis, it indicates UnimplementedBankServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
 	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
 		t.testEmbeddedByValue()
 	}
-	s.RegisterService(&BankServer_ServiceDesc, srv)
+	s.RegisterService(&Bank_ServiceDesc, srv)
 }
 
-func _BankServer_ProcessPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(BankPaymentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(BankServerServer).ProcessPayment(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: BankServer_ProcessPayment_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(BankServerServer).ProcessPayment(ctx, req.(*BankPaymentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// BankServer_ServiceDesc is the grpc.ServiceDesc for BankServer service.
+// Bank_ServiceDesc is the grpc.ServiceDesc for Bank service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
-var BankServer_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "payment.BankServer",
-	HandlerType: (*BankServerServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "ProcessPayment",
-			Handler:    _BankServer_ProcessPayment_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "protofiles/main.proto",
+var Bank_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "payment.Bank",
+	HandlerType: (*BankServer)(nil),
+	Methods:     []grpc.MethodDesc{},
+	Streams:     []grpc.StreamDesc{},
+	Metadata:    "protofiles/main.proto",
 }

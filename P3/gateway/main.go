@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"net"
 	"os"
@@ -17,6 +16,7 @@ import (
 type gatewayServer struct {
 	pb.UnimplementedGatewayServer
 	users map[string]User
+	banks map[string]int32
 }
 
 type User struct {
@@ -24,7 +24,6 @@ type User struct {
 	AccountNumber string `json:"account_number"`
 }
 
-// Load users from JSON file
 func loadUsers(filename string) (map[string]User, error) {
 	file, err := os.ReadFile(filename)
 	if err != nil {
@@ -42,29 +41,14 @@ func loadUsers(filename string) (map[string]User, error) {
 func (g *gatewayServer) Authenticate(ctx context.Context, req *pb.AuthRequest) (*pb.AuthResponse, error) {
 	user, exists := g.users[req.Username]
 	if !exists || user.Password != req.Password {
-		return &pb.AuthResponse{Success: false, Message: "Invalid credentials"}, nil
+		return &pb.AuthResponse{Success: false}, nil
 	}
-	return &pb.AuthResponse{Success: true, Message: "Authentication successful", AccountNumber: user.AccountNumber}, nil
+	return &pb.AuthResponse{Success: true, AccountNumber: user.AccountNumber}, nil
 }
 
-func (g *gatewayServer) ForwardPayment(ctx context.Context, req *pb.PaymentRequest) (*pb.PaymentResponse, error) {
-	// For this example, determine the bank server address based on the account number's first character.
-	bankAddr := fmt.Sprintf("localhost:600%s", string(req.AccountNumber[0]))
-
-	// Connect to the bank server (for simplicity, we use insecure here; in production, use TLS)
-	conn, err := grpc.Dial(bankAddr, grpc.WithTransportCredentials(credentials.NewTLS(nil)))
-	if err != nil {
-		return &pb.PaymentResponse{Success: false, Message: "Failed to reach bank server"}, err
-	}
-	defer conn.Close()
-
-	bankClient := pb.NewBankServerClient(conn)
-	res, err := bankClient.ProcessPayment(ctx, &pb.BankPaymentRequest{
-		AccountNumber: req.AccountNumber,
-		Amount:        req.Amount,
-	})
-
-	return res, err
+func (g *gatewayServer) RegisterBankWithGateway(ctx context.Context, req *pb.BankInfo) (*pb.BankRegResponse, error) {
+	g.banks[req.BankName] = req.BankPort
+	return &pb.BankRegResponse{Success: true}, nil
 }
 
 func main() {
@@ -73,14 +57,13 @@ func main() {
 		log.Fatalf("Failed to load users: %v", err)
 	}
 
-	// Load gateway certificate and key from certificates directory
 	creds, err := credentials.NewServerTLSFromFile("certificates/gateway.crt", "certificates/gateway.key")
 	if err != nil {
 		log.Fatalf("Failed to load TLS keys: %v", err)
 	}
 
 	grpcServer := grpc.NewServer(grpc.Creds(creds))
-	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users})
+	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users, banks: make(map[string]int32)})
 
 	listener, err := net.Listen("tcp", ":50052")
 	if err != nil {

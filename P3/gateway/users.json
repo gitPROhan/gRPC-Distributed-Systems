@@ -1,0 +1,14 @@
+{
+    "user1": {
+        "password": "password123",
+        "account_number": "10001"
+    },
+    "user2": {
+        "password": "securepass",
+        "account_number": "10002"
+    },
+    "user3": {
+        "password": "mypassword",
+        "account_number": "10003"
+    }
+}
