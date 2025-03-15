@@ -13,6 +13,9 @@ service Gateway {
 
 service Bank {
     rpc CheckBalance (AccountInfo) returns (BalanceResponse);
+    rpc CheckAvailability (AccountInfo) returns (BalanceResponse);
+    rpc WithDraw (TransferRequest) returns (TransferResponse);
+    rpc Deposit (TransferRequest) returns (TransferResponse);
 }
 
 message AccountInfo {
@@ -27,7 +30,7 @@ message BalanceResponse {
 message TransferRequest {
     string from_account = 1;
     string to_account = 2;
-    int32 amount = 3;
+    float amount = 3;
 }
 
 message TransferResponse {

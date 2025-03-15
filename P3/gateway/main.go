@@ -53,9 +53,82 @@ func (g *gatewayServer) RegisterBankWithGateway(ctx context.Context, req *pb.Ban
 	return &pb.BankRegResponse{Success: true}, nil
 }
 
-// func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	senderBank := "not_found"
+	receiverBank := "not_found"
+	for _, user := range g.users {
+		if user.AccountNumber == req.FromAccount {
+			senderBank = user.Bank
+		} else if user.AccountNumber == req.ToAccount {
+			receiverBank = user.Bank
+		}
+	}
+	if senderBank == "not_found" || receiverBank == "not_found" {
+		return &pb.TransferResponse{Success: false, Message: "User or Bank not found"}, nil
+	}
+	senderPort := g.banks[senderBank]
+	receiverPort := g.banks[receiverBank]
+	creds, err := credentials.NewClientTLSFromFile("certificates/bank1.crt", "")
+	if err != nil {
+		log.Printf("Failed to load TLS credentials: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Failed to load TLS credentials"}, nil
+	}
 
-// }
+	senderConn, err := grpc.NewClient(
+		net.JoinHostPort("localhost", fmt.Sprintf("%d", senderPort)),
+		grpc.WithTransportCredentials(creds),
+	)
+	if err != nil {
+		log.Printf("Failed to connect to sender bank: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Failed to connect to sender bank"}, nil
+	}
+	defer senderConn.Close()
+
+	receiverConn, err := grpc.NewClient(
+		net.JoinHostPort("localhost", fmt.Sprintf("%d", receiverPort)),
+		grpc.WithTransportCredentials(creds),
+	)
+	if err != nil {
+		log.Printf("Failed to connect to receiver bank: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Failed to connect to receiver bank"}, nil
+	}
+	defer receiverConn.Close()
+
+	senderClient := pb.NewBankClient(senderConn)
+	receiverClient := pb.NewBankClient(receiverConn)
+
+	senderResp, err := senderClient.CheckAvailability(ctx, &pb.AccountInfo{AccountNumber: req.FromAccount})
+	if err != nil {
+		log.Printf("Error calling CheckAvailability on sender bank: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Error checking availability on sender bank"}, nil
+	}
+
+	receiverResp, err := receiverClient.CheckAvailability(ctx, &pb.AccountInfo{AccountNumber: req.ToAccount})
+	if err != nil {
+		log.Printf("Error calling CheckAvailability on receiver bank: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Error checking availability on receiver bank"}, nil
+	}
+
+	if !senderResp.Success || !receiverResp.Success {
+		return &pb.TransferResponse{Success: false, Message: "Account not available"}, nil
+	}
+
+	if senderResp.Balance < req.Amount {
+		return &pb.TransferResponse{Success: false, Message: "Insufficient balance"}, nil
+	}
+
+	_, err = senderClient.WithDraw(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, Amount: req.Amount})
+	if err != nil {
+		log.Printf("Error calling Withdraw on sender bank: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Error withdrawing from sender bank"}, nil
+	}
+	_, err = receiverClient.Deposit(ctx, &pb.TransferRequest{ToAccount: req.ToAccount, Amount: req.Amount})
+	if err != nil {
+		log.Printf("Error calling Deposit on receiver bank: %v", err)
+		return &pb.TransferResponse{Success: false, Message: "Error depositing to receiver bank"}, nil
+	}
+	return &pb.TransferResponse{Success: true}, nil
+}
 
 func (g *gatewayServer) BalanceRequest(ctx context.Context, req *pb.AccountInfo) (*pb.BalanceResponse, error) {
 	bank := "not_found"

@@ -13,5 +13,20 @@
         "password": "mypassword",
         "account_number": "10003",
         "bank": "bank3"
+    },
+    "user4": {
+        "password": "mypassword",
+        "account_number": "20001",
+        "bank": "bank3"
+    },
+    "user5": {
+        "password": "mypassword",
+        "account_number": "20002",
+        "bank": "bank3"
+    },
+    "user6": {
+        "password": "mypassword",
+        "account_number": "30001",
+        "bank": "bank3"
     }
 }

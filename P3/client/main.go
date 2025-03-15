@@ -66,21 +66,24 @@ func main() {
 		fmt.Print("Enter 1 to transfer money, 2 to check bank balance, 3 to exit: ")
 		fmt.Scanln(&choice)
 		if choice == 1 {
-			// var amount float64
-			// fmt.Print("Enter amount to transfer: ")
-			// fmt.Scanln(&amount)
-			// if amount <= 0 {
-			// 	fmt.Println("Invalid amount")
-			// 	continue
-			// }
-			// var recv_acno string
-			// fmt.Print("Enter receiver's account number: ")
-			// fmt.Scanln(&recv_acno)
-			// res, err := client.TransferMoney(context.Background(), &pb.TransferRequest{
-			// 	FromAccount: authRes.AccountNumber,
-			// 	ToAccount: recv_acno,
-			// 	Amount: amount,
-			// })
+			var recv_acno string
+			fmt.Print("Enter receiver's account number: ")
+			fmt.Scanln(&recv_acno)
+			var amount float32
+			fmt.Print("Enter amount to transfer: ")
+			fmt.Scanln(&amount)
+			res, err := client.TransferMoney(context.Background(), &pb.TransferRequest{
+				FromAccount: authRes.AccountNumber,
+				ToAccount:   recv_acno,
+				Amount:      amount,
+			})
+			if err != nil {
+				log.Printf("Failed to transfer money: %v", err)
+			} else if !res.Success {
+				fmt.Println(res.Message)
+			} else {
+				fmt.Println("Transfer successful")
+			}
 		} else if choice == 2 {
 			res, err := client.BalanceRequest(context.Background(), &pb.AccountInfo{
 				AccountNumber: authRes.AccountNumber,

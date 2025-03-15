@@ -235,7 +235,10 @@ var Gateway_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Bank_CheckBalance_FullMethodName = "/payment.Bank/CheckBalance"
+	Bank_CheckBalance_FullMethodName      = "/payment.Bank/CheckBalance"
+	Bank_CheckAvailability_FullMethodName = "/payment.Bank/CheckAvailability"
+	Bank_WithDraw_FullMethodName          = "/payment.Bank/WithDraw"
+	Bank_Deposit_FullMethodName           = "/payment.Bank/Deposit"
 )
 
 // BankClient is the client API for Bank service.
@@ -243,6 +246,9 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BankClient interface {
 	CheckBalance(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error)
+	CheckAvailability(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error)
+	WithDraw(ctx context.Context, in *TransferRequest, opts ...grpc.CallOption) (*TransferResponse, error)
+	Deposit(ctx context.Context, in *TransferRequest, opts ...grpc.CallOption) (*TransferResponse, error)
 }
 
 type bankClient struct {
@@ -263,11 +269,44 @@ func (c *bankClient) CheckBalance(ctx context.Context, in *AccountInfo, opts ...
 	return out, nil
 }
 
+func (c *bankClient) CheckAvailability(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BalanceResponse)
+	err := c.cc.Invoke(ctx, Bank_CheckAvailability_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *bankClient) WithDraw(ctx context.Context, in *TransferRequest, opts ...grpc.CallOption) (*TransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransferResponse)
+	err := c.cc.Invoke(ctx, Bank_WithDraw_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *bankClient) Deposit(ctx context.Context, in *TransferRequest, opts ...grpc.CallOption) (*TransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransferResponse)
+	err := c.cc.Invoke(ctx, Bank_Deposit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BankServer is the server API for Bank service.
 // All implementations must embed UnimplementedBankServer
 // for forward compatibility.
 type BankServer interface {
 	CheckBalance(context.Context, *AccountInfo) (*BalanceResponse, error)
+	CheckAvailability(context.Context, *AccountInfo) (*BalanceResponse, error)
+	WithDraw(context.Context, *TransferRequest) (*TransferResponse, error)
+	Deposit(context.Context, *TransferRequest) (*TransferResponse, error)
 	mustEmbedUnimplementedBankServer()
 }
 
@@ -280,6 +319,15 @@ type UnimplementedBankServer struct{}
 
 func (UnimplementedBankServer) CheckBalance(context.Context, *AccountInfo) (*BalanceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CheckBalance not implemented")
+}
+func (UnimplementedBankServer) CheckAvailability(context.Context, *AccountInfo) (*BalanceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckAvailability not implemented")
+}
+func (UnimplementedBankServer) WithDraw(context.Context, *TransferRequest) (*TransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method WithDraw not implemented")
+}
+func (UnimplementedBankServer) Deposit(context.Context, *TransferRequest) (*TransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Deposit not implemented")
 }
 func (UnimplementedBankServer) mustEmbedUnimplementedBankServer() {}
 func (UnimplementedBankServer) testEmbeddedByValue()              {}
@@ -320,6 +368,60 @@ func _Bank_CheckBalance_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Bank_CheckAvailability_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AccountInfo)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BankServer).CheckAvailability(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Bank_CheckAvailability_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BankServer).CheckAvailability(ctx, req.(*AccountInfo))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Bank_WithDraw_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BankServer).WithDraw(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Bank_WithDraw_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BankServer).WithDraw(ctx, req.(*TransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Bank_Deposit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BankServer).Deposit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Bank_Deposit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BankServer).Deposit(ctx, req.(*TransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Bank_ServiceDesc is the grpc.ServiceDesc for Bank service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -330,6 +432,18 @@ var Bank_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckBalance",
 			Handler:    _Bank_CheckBalance_Handler,
+		},
+		{
+			MethodName: "CheckAvailability",
+			Handler:    _Bank_CheckAvailability_Handler,
+		},
+		{
+			MethodName: "WithDraw",
+			Handler:    _Bank_WithDraw_Handler,
+		},
+		{
+			MethodName: "Deposit",
+			Handler:    _Bank_Deposit_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

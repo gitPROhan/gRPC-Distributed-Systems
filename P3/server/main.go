@@ -19,12 +19,56 @@ type bankServer struct {
 	bankname string
 }
 
+func (s *bankServer) UpdateBalance(accountNumber string, newAmount float32) error {
+	s.accounts[accountNumber] = newAmount
+	err := s.saveAccountsToFile()
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *bankServer) saveAccountsToFile() error {
+	filename := fmt.Sprintf("server/%s.json", s.bankname)
+	file, err := os.Create(filename)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	accountsData := make(map[string]float64)
+	for k, v := range s.accounts {
+		accountsData[k] = float64(v)
+	}
+	data, err := json.Marshal(accountsData)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	return err
+}
+
+func (s *bankServer) CheckAvailability(ctx context.Context, req *pb.AccountInfo) (*pb.BalanceResponse, error) {
+	return &pb.BalanceResponse{Success: true, Balance: s.accounts[req.AccountNumber]}, nil
+}
+
 func (s *bankServer) CheckBalance(ctx context.Context, req *pb.AccountInfo) (*pb.BalanceResponse, error) {
 	balance, exists := s.accounts[req.AccountNumber]
 	if !exists {
 		return &pb.BalanceResponse{Success: false}, nil
 	}
 	return &pb.BalanceResponse{Success: true, Balance: balance}, nil
+}
+
+func (s *bankServer) Deposit(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	amount := req.Amount
+	s.UpdateBalance(req.ToAccount, s.accounts[req.ToAccount]+amount)
+	return &pb.TransferResponse{Success: true}, nil
+}
+
+func (s *bankServer) WithDraw(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	amount := req.Amount
+	s.UpdateBalance(req.FromAccount, s.accounts[req.FromAccount]-amount)
+	return &pb.TransferResponse{Success: true}, nil
 }
 
 func loadBankData(filename string) (map[string]float64, error) {
@@ -68,7 +112,7 @@ func main() {
 		}
 	}
 
-	accountsData, err := loadBankData("server/bank1.json")
+	accountsData, err := loadBankData(fmt.Sprintf("server/%s.json", bankname))
 	if err != nil {
 		log.Fatalf("Failed to load bank data: %v", err)
 	}
