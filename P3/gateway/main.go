@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -22,6 +23,7 @@ type gatewayServer struct {
 type User struct {
 	Password      string `json:"password"`
 	AccountNumber string `json:"account_number"`
+	Bank          string `json:"bank"`
 }
 
 func loadUsers(filename string) (map[string]User, error) {
@@ -49,6 +51,53 @@ func (g *gatewayServer) Authenticate(ctx context.Context, req *pb.AuthRequest) (
 func (g *gatewayServer) RegisterBankWithGateway(ctx context.Context, req *pb.BankInfo) (*pb.BankRegResponse, error) {
 	g.banks[req.BankName] = req.BankPort
 	return &pb.BankRegResponse{Success: true}, nil
+}
+
+// func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+
+// }
+
+func (g *gatewayServer) BalanceRequest(ctx context.Context, req *pb.AccountInfo) (*pb.BalanceResponse, error) {
+	bank := "not_found"
+	for _, user := range g.users {
+		if user.AccountNumber == req.AccountNumber {
+			bank = user.Bank
+			break
+		}
+	}
+	if bank == "not_found" {
+		return &pb.BalanceResponse{Success: false}, nil
+	}
+
+	bankPort, exists := g.banks[bank]
+	if !exists {
+		return &pb.BalanceResponse{Success: false}, nil
+	}
+
+	creds, err := credentials.NewClientTLSFromFile("certificates/bank1.crt", "")
+	if err != nil {
+		log.Printf("Failed to load TLS credentials: %v", err)
+		return &pb.BalanceResponse{Success: false}, nil
+	}
+
+	conn, err := grpc.NewClient(
+		net.JoinHostPort("localhost", fmt.Sprintf("%d", bankPort)),
+		grpc.WithTransportCredentials(creds),
+	)
+	if err != nil {
+		log.Printf("Failed to connect to bank: %v", err)
+		return &pb.BalanceResponse{Success: false}, nil
+	}
+	defer conn.Close()
+
+	bankClient := pb.NewBankClient(conn)
+	balanceResp, err := bankClient.CheckBalance(ctx, req)
+	if err != nil {
+		log.Printf("Error calling CheckBalance: %v", err)
+		return &pb.BalanceResponse{Success: false}, nil
+	}
+
+	return balanceResp, nil
 }
 
 func main() {

@@ -21,6 +21,8 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	Gateway_Authenticate_FullMethodName            = "/payment.Gateway/Authenticate"
 	Gateway_RegisterBankWithGateway_FullMethodName = "/payment.Gateway/RegisterBankWithGateway"
+	Gateway_TransferMoney_FullMethodName           = "/payment.Gateway/TransferMoney"
+	Gateway_BalanceRequest_FullMethodName          = "/payment.Gateway/BalanceRequest"
 )
 
 // GatewayClient is the client API for Gateway service.
@@ -29,6 +31,8 @@ const (
 type GatewayClient interface {
 	Authenticate(ctx context.Context, in *AuthRequest, opts ...grpc.CallOption) (*AuthResponse, error)
 	RegisterBankWithGateway(ctx context.Context, in *BankInfo, opts ...grpc.CallOption) (*BankRegResponse, error)
+	TransferMoney(ctx context.Context, in *TransferRequest, opts ...grpc.CallOption) (*TransferResponse, error)
+	BalanceRequest(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error)
 }
 
 type gatewayClient struct {
@@ -59,12 +63,34 @@ func (c *gatewayClient) RegisterBankWithGateway(ctx context.Context, in *BankInf
 	return out, nil
 }
 
+func (c *gatewayClient) TransferMoney(ctx context.Context, in *TransferRequest, opts ...grpc.CallOption) (*TransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransferResponse)
+	err := c.cc.Invoke(ctx, Gateway_TransferMoney_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gatewayClient) BalanceRequest(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BalanceResponse)
+	err := c.cc.Invoke(ctx, Gateway_BalanceRequest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GatewayServer is the server API for Gateway service.
 // All implementations must embed UnimplementedGatewayServer
 // for forward compatibility.
 type GatewayServer interface {
 	Authenticate(context.Context, *AuthRequest) (*AuthResponse, error)
 	RegisterBankWithGateway(context.Context, *BankInfo) (*BankRegResponse, error)
+	TransferMoney(context.Context, *TransferRequest) (*TransferResponse, error)
+	BalanceRequest(context.Context, *AccountInfo) (*BalanceResponse, error)
 	mustEmbedUnimplementedGatewayServer()
 }
 
@@ -80,6 +106,12 @@ func (UnimplementedGatewayServer) Authenticate(context.Context, *AuthRequest) (*
 }
 func (UnimplementedGatewayServer) RegisterBankWithGateway(context.Context, *BankInfo) (*BankRegResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterBankWithGateway not implemented")
+}
+func (UnimplementedGatewayServer) TransferMoney(context.Context, *TransferRequest) (*TransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TransferMoney not implemented")
+}
+func (UnimplementedGatewayServer) BalanceRequest(context.Context, *AccountInfo) (*BalanceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BalanceRequest not implemented")
 }
 func (UnimplementedGatewayServer) mustEmbedUnimplementedGatewayServer() {}
 func (UnimplementedGatewayServer) testEmbeddedByValue()                 {}
@@ -138,6 +170,42 @@ func _Gateway_RegisterBankWithGateway_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Gateway_TransferMoney_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayServer).TransferMoney(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Gateway_TransferMoney_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayServer).TransferMoney(ctx, req.(*TransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Gateway_BalanceRequest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AccountInfo)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayServer).BalanceRequest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Gateway_BalanceRequest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayServer).BalanceRequest(ctx, req.(*AccountInfo))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Gateway_ServiceDesc is the grpc.ServiceDesc for Gateway service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -153,15 +221,28 @@ var Gateway_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "RegisterBankWithGateway",
 			Handler:    _Gateway_RegisterBankWithGateway_Handler,
 		},
+		{
+			MethodName: "TransferMoney",
+			Handler:    _Gateway_TransferMoney_Handler,
+		},
+		{
+			MethodName: "BalanceRequest",
+			Handler:    _Gateway_BalanceRequest_Handler,
+		},
 	},
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "protofiles/main.proto",
 }
 
+const (
+	Bank_CheckBalance_FullMethodName = "/payment.Bank/CheckBalance"
+)
+
 // BankClient is the client API for Bank service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BankClient interface {
+	CheckBalance(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error)
 }
 
 type bankClient struct {
@@ -172,10 +253,21 @@ func NewBankClient(cc grpc.ClientConnInterface) BankClient {
 	return &bankClient{cc}
 }
 
+func (c *bankClient) CheckBalance(ctx context.Context, in *AccountInfo, opts ...grpc.CallOption) (*BalanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BalanceResponse)
+	err := c.cc.Invoke(ctx, Bank_CheckBalance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BankServer is the server API for Bank service.
 // All implementations must embed UnimplementedBankServer
 // for forward compatibility.
 type BankServer interface {
+	CheckBalance(context.Context, *AccountInfo) (*BalanceResponse, error)
 	mustEmbedUnimplementedBankServer()
 }
 
@@ -186,6 +278,9 @@ type BankServer interface {
 // pointer dereference when methods are called.
 type UnimplementedBankServer struct{}
 
+func (UnimplementedBankServer) CheckBalance(context.Context, *AccountInfo) (*BalanceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckBalance not implemented")
+}
 func (UnimplementedBankServer) mustEmbedUnimplementedBankServer() {}
 func (UnimplementedBankServer) testEmbeddedByValue()              {}
 
@@ -207,13 +302,36 @@ func RegisterBankServer(s grpc.ServiceRegistrar, srv BankServer) {
 	s.RegisterService(&Bank_ServiceDesc, srv)
 }
 
+func _Bank_CheckBalance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AccountInfo)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BankServer).CheckBalance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Bank_CheckBalance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BankServer).CheckBalance(ctx, req.(*AccountInfo))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Bank_ServiceDesc is the grpc.ServiceDesc for Bank service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var Bank_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "payment.Bank",
 	HandlerType: (*BankServer)(nil),
-	Methods:     []grpc.MethodDesc{},
-	Streams:     []grpc.StreamDesc{},
-	Metadata:    "protofiles/main.proto",
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CheckBalance",
+			Handler:    _Bank_CheckBalance_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "protofiles/main.proto",
 }

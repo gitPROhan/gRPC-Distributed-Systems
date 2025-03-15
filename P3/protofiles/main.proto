@@ -7,10 +7,32 @@ option go_package = "github.com/gitPROhan/P3/protofiles";
 service Gateway {
     rpc Authenticate (AuthRequest) returns (AuthResponse);
     rpc RegisterBankWithGateway (BankInfo) returns (BankRegResponse);
+    rpc TransferMoney (TransferRequest) returns (TransferResponse);
+    rpc BalanceRequest (AccountInfo) returns (BalanceResponse);
 }
 
 service Bank {
-    // rpc ProcessPayment (BankPaymentRequest) returns (PaymentResponse);
+    rpc CheckBalance (AccountInfo) returns (BalanceResponse);
+}
+
+message AccountInfo {
+    string account_number = 1;
+}
+
+message BalanceResponse {
+    bool success = 1;
+    float balance = 2;
+}
+
+message TransferRequest {
+    string from_account = 1;
+    string to_account = 2;
+    int32 amount = 3;
+}
+
+message TransferResponse {
+    bool success = 1;
+    string message = 2;
 }
 
 message BankInfo {
@@ -29,5 +51,6 @@ message AuthRequest {
 
 message AuthResponse {
     bool success = 1;
-    string account_number = 3;
+    string account_number = 2;
+    string bank = 3;
 }

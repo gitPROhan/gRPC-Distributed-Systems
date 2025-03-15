@@ -61,4 +61,41 @@ func main() {
 	fmt.Println("Authentication Successful:")
 	fmt.Println("Account number:", authRes.AccountNumber)
 
+	for {
+		var choice int
+		fmt.Print("Enter 1 to transfer money, 2 to check bank balance, 3 to exit: ")
+		fmt.Scanln(&choice)
+		if choice == 1 {
+			// var amount float64
+			// fmt.Print("Enter amount to transfer: ")
+			// fmt.Scanln(&amount)
+			// if amount <= 0 {
+			// 	fmt.Println("Invalid amount")
+			// 	continue
+			// }
+			// var recv_acno string
+			// fmt.Print("Enter receiver's account number: ")
+			// fmt.Scanln(&recv_acno)
+			// res, err := client.TransferMoney(context.Background(), &pb.TransferRequest{
+			// 	FromAccount: authRes.AccountNumber,
+			// 	ToAccount: recv_acno,
+			// 	Amount: amount,
+			// })
+		} else if choice == 2 {
+			res, err := client.BalanceRequest(context.Background(), &pb.AccountInfo{
+				AccountNumber: authRes.AccountNumber,
+			})
+			if err != nil {
+				log.Printf("Failed to check balance: %v", err)
+			} else if !res.Success {
+				fmt.Println("Failed to check balance")
+			} else {
+				fmt.Println("Balance:", res.Balance)
+			}
+		} else if choice == 3 {
+			break
+		} else {
+			fmt.Println("Invalid choice")
+		}
+	}
 }

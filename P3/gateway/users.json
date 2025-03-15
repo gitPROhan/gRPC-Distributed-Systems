@@ -1,14 +1,17 @@
 {
     "user1": {
         "password": "password123",
-        "account_number": "10001"
+        "account_number": "10001",
+        "bank": "bank1"
     },
     "user2": {
         "password": "securepass",
-        "account_number": "10002"
+        "account_number": "10002",
+        "bank": "bank1"
     },
     "user3": {
         "password": "mypassword",
-        "account_number": "10003"
+        "account_number": "10003",
+        "bank": "bank3"
     }
 }
