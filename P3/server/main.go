@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	pb "github.com/gitPROhan/P3/protofiles"
 	"google.golang.org/grpc"
@@ -61,6 +62,7 @@ func (s *bankServer) Prepare(ctx context.Context, req *pb.TransferRequest) (*pb.
 			return &pb.TransferResponse{Success: false, Message: "Insufficient Balance"}, nil
 		}
 	}
+	time.Sleep(10 * time.Second)
 	return &pb.TransferResponse{Success: true}, nil
 }
 
