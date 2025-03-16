@@ -13,9 +13,9 @@ service Gateway {
 
 service Bank {
     rpc CheckBalance (AccountInfo) returns (BalanceResponse);
-    rpc CheckAvailability (AccountInfo) returns (BalanceResponse);
-    rpc WithDraw (TransferRequest) returns (TransferResponse);
-    rpc Deposit (TransferRequest) returns (TransferResponse);
+    rpc Prepare (TransferRequest) returns (TransferResponse);
+    rpc Commit (TransferRequest) returns (TransferResponse);
+    rpc Rollback (TransferRequest) returns (TransferResponse);
 }
 
 message AccountInfo {

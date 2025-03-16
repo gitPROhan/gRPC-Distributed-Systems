@@ -74,6 +74,36 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 		return &pb.TransferResponse{Success: false, Message: "Failed to load TLS credentials"}, nil
 	}
 
+	if senderBank == receiverBank {
+		senderConn, err := grpc.NewClient(
+			net.JoinHostPort("localhost", fmt.Sprintf("%d", senderPort)),
+			grpc.WithTransportCredentials(creds),
+		)
+		if err != nil {
+			log.Printf("Failed to connect to sender bank: %v", err)
+			return &pb.TransferResponse{Success: false, Message: "Failed to connect to sender bank"}, nil
+		}
+		defer senderConn.Close()
+		senderClient := pb.NewBankClient(senderConn)
+		senderResp, err := senderClient.Prepare(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		if err != nil {
+			log.Printf("Error calling Prepare on sender bank: %v", err)
+			return &pb.TransferResponse{Success: false, Message: "Error checking availability on sender bank"}, nil
+		}
+		if !senderResp.Success {
+			_, err := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+			if err != nil {
+				return &pb.TransferResponse{Success: false, Message: "Sender unable to rollback"}, nil
+			}
+		}
+		_, err = senderClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		if err != nil {
+			log.Printf("Error calling Withdraw on sender bank: %v", err)
+			return &pb.TransferResponse{Success: false, Message: "Error withdrawing from sender bank"}, nil
+		}
+		return &pb.TransferResponse{Success: true}, nil
+	}
+
 	senderConn, err := grpc.NewClient(
 		net.JoinHostPort("localhost", fmt.Sprintf("%d", senderPort)),
 		grpc.WithTransportCredentials(creds),
@@ -97,36 +127,42 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 	senderClient := pb.NewBankClient(senderConn)
 	receiverClient := pb.NewBankClient(receiverConn)
 
-	senderResp, err := senderClient.CheckAvailability(ctx, &pb.AccountInfo{AccountNumber: req.FromAccount})
+	senderResp, err := senderClient.Prepare(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
 	if err != nil {
-		log.Printf("Error calling CheckAvailability on sender bank: %v", err)
+		log.Printf("Error calling Prepare on sender bank: %v", err)
 		return &pb.TransferResponse{Success: false, Message: "Error checking availability on sender bank"}, nil
 	}
 
-	receiverResp, err := receiverClient.CheckAvailability(ctx, &pb.AccountInfo{AccountNumber: req.ToAccount})
+	receiverResp, err := receiverClient.Prepare(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
 	if err != nil {
-		log.Printf("Error calling CheckAvailability on receiver bank: %v", err)
+		log.Printf("Error calling Prepare on receiver bank: %v", err)
 		return &pb.TransferResponse{Success: false, Message: "Error checking availability on receiver bank"}, nil
 	}
 
 	if !senderResp.Success || !receiverResp.Success {
-		return &pb.TransferResponse{Success: false, Message: "Account not available"}, nil
+		_, err := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		if err != nil {
+			return &pb.TransferResponse{Success: false, Message: "Sender unable to rollback"}, nil
+		}
+		_, err = receiverClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		if err != nil {
+			return &pb.TransferResponse{Success: false, Message: "Receiver unable to rollback"}, nil
+		}
+		return &pb.TransferResponse{Success: false, Message: "Unable to make transaction"}, nil
 	}
 
-	if senderResp.Balance < req.Amount {
-		return &pb.TransferResponse{Success: false, Message: "Insufficient balance"}, nil
-	}
-
-	_, err = senderClient.WithDraw(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, Amount: req.Amount})
+	_, err = senderClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
 	if err != nil {
 		log.Printf("Error calling Withdraw on sender bank: %v", err)
 		return &pb.TransferResponse{Success: false, Message: "Error withdrawing from sender bank"}, nil
 	}
-	_, err = receiverClient.Deposit(ctx, &pb.TransferRequest{ToAccount: req.ToAccount, Amount: req.Amount})
+	log.Print("Sender has committed")
+	_, err = receiverClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
 	if err != nil {
 		log.Printf("Error calling Deposit on receiver bank: %v", err)
 		return &pb.TransferResponse{Success: false, Message: "Error depositing to receiver bank"}, nil
 	}
+	log.Print("Receiver has committed")
 	return &pb.TransferResponse{Success: true}, nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"sync"
 
 	pb "github.com/gitPROhan/P3/protofiles"
 	"google.golang.org/grpc"
@@ -15,8 +16,9 @@ import (
 
 type bankServer struct {
 	pb.UnimplementedBankServer
-	accounts map[string]float32
-	bankname string
+	accounts     map[string]float32
+	accountLocks map[string]*sync.Mutex
+	bankname     string
 }
 
 func (s *bankServer) UpdateBalance(accountNumber string, newAmount float32) error {
@@ -47,8 +49,48 @@ func (s *bankServer) saveAccountsToFile() error {
 	return err
 }
 
-func (s *bankServer) CheckAvailability(ctx context.Context, req *pb.AccountInfo) (*pb.BalanceResponse, error) {
-	return &pb.BalanceResponse{Success: true, Balance: s.accounts[req.AccountNumber]}, nil
+func (s *bankServer) Prepare(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	_, exists := s.accounts[req.ToAccount]
+	if exists {
+		s.accountLocks[req.ToAccount].Lock()
+	}
+	_, exists = s.accounts[req.FromAccount]
+	if exists {
+		s.accountLocks[req.FromAccount].Lock()
+		if s.accounts[req.FromAccount] < req.Amount {
+			return &pb.TransferResponse{Success: false, Message: "Insufficient Balance"}, nil
+		}
+	}
+	return &pb.TransferResponse{Success: true}, nil
+}
+
+func (s *bankServer) Commit(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	amount := req.Amount
+	_, exists := s.accounts[req.FromAccount]
+	if exists {
+		s.UpdateBalance(req.FromAccount, s.accounts[req.FromAccount]-amount)
+		s.accountLocks[req.FromAccount].Unlock()
+		log.Print("Sender unlocked")
+	}
+	_, exists = s.accounts[req.ToAccount]
+	if exists {
+		s.UpdateBalance(req.ToAccount, s.accounts[req.ToAccount]+amount)
+		s.accountLocks[req.ToAccount].Unlock()
+		log.Print("Receiver unlocked")
+	}
+	return &pb.TransferResponse{Success: true}, nil
+}
+
+func (s *bankServer) Rollback(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	_, exists := s.accounts[req.FromAccount]
+	if exists {
+		s.accountLocks[req.FromAccount].Unlock()
+	}
+	_, exists = s.accounts[req.ToAccount]
+	if exists {
+		s.accountLocks[req.ToAccount].Unlock()
+	}
+	return &pb.TransferResponse{Success: true}, nil
 }
 
 func (s *bankServer) CheckBalance(ctx context.Context, req *pb.AccountInfo) (*pb.BalanceResponse, error) {
@@ -57,18 +99,6 @@ func (s *bankServer) CheckBalance(ctx context.Context, req *pb.AccountInfo) (*pb
 		return &pb.BalanceResponse{Success: false}, nil
 	}
 	return &pb.BalanceResponse{Success: true, Balance: balance}, nil
-}
-
-func (s *bankServer) Deposit(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
-	amount := req.Amount
-	s.UpdateBalance(req.ToAccount, s.accounts[req.ToAccount]+amount)
-	return &pb.TransferResponse{Success: true}, nil
-}
-
-func (s *bankServer) WithDraw(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
-	amount := req.Amount
-	s.UpdateBalance(req.FromAccount, s.accounts[req.FromAccount]-amount)
-	return &pb.TransferResponse{Success: true}, nil
 }
 
 func loadBankData(filename string) (map[string]float64, error) {
@@ -117,8 +147,10 @@ func main() {
 		log.Fatalf("Failed to load bank data: %v", err)
 	}
 	accounts := make(map[string]float32)
+	accountLocks := make(map[string]*sync.Mutex)
 	for k, v := range accountsData {
 		accounts[k] = float32(v)
+		accountLocks[k] = &sync.Mutex{}
 	}
 	if err != nil {
 		log.Fatalf("Failed to load bank data: %v", err)
@@ -128,7 +160,7 @@ func main() {
 		log.Fatalf("Failed to load TLS keys: %v", err)
 	}
 	grpcServer := grpc.NewServer(grpc.Creds(creds))
-	pb.RegisterBankServer(grpcServer, &bankServer{accounts: accounts, bankname: bankname})
+	pb.RegisterBankServer(grpcServer, &bankServer{accounts: accounts, bankname: bankname, accountLocks: accountLocks})
 	listener, err := net.Listen("tcp", ":0")
 	if err != nil {
 		log.Fatalf("Failed to listen: %v", err)
