@@ -58,7 +58,7 @@ func main() {
 		}
 	}
 
-	fmt.Println("Authentication Successful:")
+	fmt.Println("Authentication Successful")
 	fmt.Println("Account number:", authRes.AccountNumber)
 
 	for {

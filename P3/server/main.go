@@ -15,6 +15,24 @@ import (
 	"google.golang.org/grpc/credentials"
 )
 
+func LoggingInterceptor(
+	ctx context.Context,
+	req interface{},
+	info *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (interface{}, error) {
+	startTime := time.Now()
+	log.Printf("Incoming request - Method: %s, Request: %v", info.FullMethod, req)
+	resp, err := handler(ctx, req)
+	duration := time.Since(startTime)
+	if err != nil {
+		log.Printf("Method: %s, Error: %v, Duration: %v", info.FullMethod, err, duration)
+	} else {
+		log.Printf("Method: %s, Response: %v, Duration: %v", info.FullMethod, resp, duration)
+	}
+	return resp, err
+}
+
 type bankServer struct {
 	pb.UnimplementedBankServer
 	accounts     map[string]float32
@@ -62,7 +80,6 @@ func (s *bankServer) Prepare(ctx context.Context, req *pb.TransferRequest) (*pb.
 			return &pb.TransferResponse{Success: false, Message: "Insufficient Balance"}, nil
 		}
 	}
-	time.Sleep(10 * time.Second)
 	return &pb.TransferResponse{Success: true}, nil
 }
 
@@ -161,7 +178,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to load TLS keys: %v", err)
 	}
-	grpcServer := grpc.NewServer(grpc.Creds(creds))
+	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(LoggingInterceptor))
 	pb.RegisterBankServer(grpcServer, &bankServer{accounts: accounts, bankname: bankname, accountLocks: accountLocks})
 	listener, err := net.Listen("tcp", ":0")
 	if err != nil {

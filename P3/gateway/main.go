@@ -15,6 +15,20 @@ import (
 	"google.golang.org/grpc/credentials"
 )
 
+func LoggingInterceptor(
+	ctx context.Context,
+	req interface{},
+	info *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (interface{}, error) {
+	start := time.Now()
+	resp, err := handler(ctx, req)
+	duration := time.Since(start)
+
+	log.Printf("Method: %s | Duration: %v | Error: %v", info.FullMethod, duration, err)
+	return resp, err
+}
+
 type gatewayServer struct {
 	pb.UnimplementedGatewayServer
 	users map[string]User
@@ -90,7 +104,6 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 
 		senderClient := pb.NewBankClient(senderConn)
 
-		// Timeout context for `Prepare`
 		timeoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 
@@ -139,7 +152,6 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 	senderClient := pb.NewBankClient(senderConn)
 	receiverClient := pb.NewBankClient(receiverConn)
 
-	// Timeout context for `Prepare`
 	timeoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -246,7 +258,7 @@ func main() {
 		log.Fatalf("Failed to load TLS keys: %v", err)
 	}
 
-	grpcServer := grpc.NewServer(grpc.Creds(creds))
+	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(LoggingInterceptor))
 	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users, banks: make(map[string]int32)})
 
 	listener, err := net.Listen("tcp", ":50052")
