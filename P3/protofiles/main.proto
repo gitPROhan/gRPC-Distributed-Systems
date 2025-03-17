@@ -31,6 +31,7 @@ message TransferRequest {
     string from_account = 1;
     string to_account = 2;
     float amount = 3;
+    string TransactionId = 4;
 }
 
 message TransferResponse {

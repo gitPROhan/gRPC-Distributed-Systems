@@ -31,8 +31,9 @@ func LoggingInterceptor(
 
 type gatewayServer struct {
 	pb.UnimplementedGatewayServer
-	users map[string]User
-	banks map[string]int32
+	users              map[string]User
+	banks              map[string]int32
+	transaction_status map[string]string
 }
 
 type User struct {
@@ -91,6 +92,11 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 		return &pb.TransferResponse{Success: false, Message: "Failed to load TLS credentials"}, nil
 	}
 
+	if g.transaction_status[req.TransactionId] == "done" {
+		return &pb.TransferResponse{Success: false, Message: "Trasaction either pending or done"}, nil
+	}
+	g.transaction_status[req.TransactionId] = "done"
+
 	if senderBank == receiverBank {
 		senderConn, err := grpc.NewClient(
 			net.JoinHostPort("localhost", fmt.Sprintf("%d", senderPort)),
@@ -107,24 +113,25 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 		timeoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 
-		senderResp, err := senderClient.Prepare(timeoutCtx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		senderResp, err := senderClient.Prepare(timeoutCtx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 		if err != nil {
 			log.Printf("Error calling Prepare on sender bank: %v", err)
 			return &pb.TransferResponse{Success: false, Message: "Error checking availability on sender bank"}, nil
 		}
 		if !senderResp.Success {
-			_, err := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+			_, err := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 			if err != nil {
 				return &pb.TransferResponse{Success: false, Message: "Sender unable to rollback"}, nil
 			}
 			return &pb.TransferResponse{Success: false, Message: "Transaction not possible"}, nil
 		}
 
-		_, err = senderClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		_, err = senderClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 		if err != nil {
 			log.Printf("Error calling Commit on sender bank: %v", err)
 			return &pb.TransferResponse{Success: false, Message: "Error finalizing transaction on sender bank"}, nil
 		}
+		time.Sleep(10 * time.Second)
 
 		return &pb.TransferResponse{Success: true}, nil
 	}
@@ -152,23 +159,23 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 	senderClient := pb.NewBankClient(senderConn)
 	receiverClient := pb.NewBankClient(receiverConn)
 
-	timeoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	senderResp, err := senderClient.Prepare(timeoutCtx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+	senderResp, err := senderClient.Prepare(timeoutCtx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 	if err != nil {
 		log.Printf("Error calling Prepare on sender bank: %v", err)
-		_, rollbackErr := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		_, rollbackErr := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 		if rollbackErr != nil {
 			return &pb.TransferResponse{Success: false, Message: "Sender unable to rollback after prepare error"}, nil
 		}
 		return &pb.TransferResponse{Success: false, Message: "Error checking availability on sender bank"}, nil
 	}
 
-	receiverResp, err := receiverClient.Prepare(timeoutCtx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+	receiverResp, err := receiverClient.Prepare(timeoutCtx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 	if err != nil {
 		log.Printf("Error calling Prepare on receiver bank: %v", err)
-		_, rollbackErr := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		_, rollbackErr := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 		if rollbackErr != nil {
 			return &pb.TransferResponse{Success: false, Message: "Sender unable to rollback after receiver prepare error"}, nil
 		}
@@ -176,31 +183,32 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 	}
 
 	if !senderResp.Success || !receiverResp.Success {
-		_, err := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		_, err := senderClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 		if err != nil {
 			return &pb.TransferResponse{Success: false, Message: "Sender unable to rollback"}, nil
 		}
-		_, err = receiverClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+		_, err = receiverClient.Rollback(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 		if err != nil {
 			return &pb.TransferResponse{Success: false, Message: "Receiver unable to rollback"}, nil
 		}
 		return &pb.TransferResponse{Success: false, Message: "Unable to make transaction"}, nil
 	}
 
-	_, err = senderClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+	_, err = senderClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 	if err != nil {
 		log.Printf("Error calling Commit on sender bank: %v", err)
 		return &pb.TransferResponse{Success: false, Message: "Error finalizing transaction on sender bank"}, nil
 	}
 	log.Print("Sender has committed")
 
-	_, err = receiverClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount})
+	_, err = receiverClient.Commit(ctx, &pb.TransferRequest{FromAccount: req.FromAccount, ToAccount: req.ToAccount, Amount: req.Amount, TransactionId: req.TransactionId})
 	if err != nil {
 		log.Printf("Error calling Commit on receiver bank: %v", err)
 		return &pb.TransferResponse{Success: false, Message: "Error finalizing transaction on receiver bank"}, nil
 	}
 	log.Print("Receiver has committed")
 
+	time.Sleep(10 * time.Second)
 	return &pb.TransferResponse{Success: true}, nil
 }
 
@@ -259,7 +267,7 @@ func main() {
 	}
 
 	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(LoggingInterceptor))
-	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users, banks: make(map[string]int32)})
+	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users, banks: make(map[string]int32), transaction_status: make(map[string]string)})
 
 	listener, err := net.Listen("tcp", ":50052")
 	if err != nil {

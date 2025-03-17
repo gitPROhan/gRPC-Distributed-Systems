@@ -35,9 +35,10 @@ func LoggingInterceptor(
 
 type bankServer struct {
 	pb.UnimplementedBankServer
-	accounts     map[string]float32
-	accountLocks map[string]*sync.Mutex
-	bankname     string
+	accounts           map[string]float32
+	accountLocks       map[string]*sync.Mutex
+	bankname           string
+	transaction_status map[string]string
 }
 
 func (s *bankServer) UpdateBalance(accountNumber string, newAmount float32) error {
@@ -69,6 +70,10 @@ func (s *bankServer) saveAccountsToFile() error {
 }
 
 func (s *bankServer) Prepare(ctx context.Context, req *pb.TransferRequest) (*pb.TransferResponse, error) {
+	log.Print("Prepare called")
+	if s.transaction_status[req.TransactionId] == "done" {
+		return &pb.TransferResponse{Success: true, Message: "Transaction was already done"}, nil
+	}
 	_, exists := s.accounts[req.ToAccount]
 	if exists {
 		s.accountLocks[req.ToAccount].Lock()
@@ -97,6 +102,7 @@ func (s *bankServer) Commit(ctx context.Context, req *pb.TransferRequest) (*pb.T
 		s.accountLocks[req.ToAccount].Unlock()
 		log.Print("Receiver unlocked")
 	}
+	s.transaction_status[req.TransactionId] = "done"
 	return &pb.TransferResponse{Success: true}, nil
 }
 
@@ -167,6 +173,7 @@ func main() {
 	}
 	accounts := make(map[string]float32)
 	accountLocks := make(map[string]*sync.Mutex)
+	transaction_status := make(map[string]string)
 	for k, v := range accountsData {
 		accounts[k] = float32(v)
 		accountLocks[k] = &sync.Mutex{}
@@ -179,7 +186,7 @@ func main() {
 		log.Fatalf("Failed to load TLS keys: %v", err)
 	}
 	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(LoggingInterceptor))
-	pb.RegisterBankServer(grpcServer, &bankServer{accounts: accounts, bankname: bankname, accountLocks: accountLocks})
+	pb.RegisterBankServer(grpcServer, &bankServer{accounts: accounts, bankname: bankname, accountLocks: accountLocks, transaction_status: transaction_status})
 	listener, err := net.Listen("tcp", ":0")
 	if err != nil {
 		log.Fatalf("Failed to listen: %v", err)
