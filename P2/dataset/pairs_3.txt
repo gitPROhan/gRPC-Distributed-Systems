@@ -1,9 +1,7 @@
-khul 1
-aisa 1
-rumaal 1
-rumaal 1
-rumaal 1
-gaya 1
-khul 1
-khul 1
-khul 1
+be 0.txt
+to 0.txt
+to 0.txt
+but 1.txt
+and 1.txt
+answers 1.txt
+in 1.txt

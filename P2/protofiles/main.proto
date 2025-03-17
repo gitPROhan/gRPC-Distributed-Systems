@@ -16,6 +16,7 @@ message TaskRequest {
 message Task {
     string task = 1;
     int32 numReduce = 2;
+    int32 TaskType = 3;
 }
 
 message ReportTaskCompletionRequest {

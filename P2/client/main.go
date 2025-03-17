@@ -4,9 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"hash/fnv"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,19 +16,25 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func ihash(s string) int {
-	h := fnv.New32a()
-	h.Write([]byte(s))
-	return int(h.Sum32() & 0x7fffffff)
+func hash(s string, r int) int {
+	hashValue := 0
+	power := 1
+	prime := 37
+	for _, ch := range s {
+		hashValue = (hashValue + int(ch)*power) % r
+		power = (power * prime) % r
+	}
+	return hashValue
 }
 
-func mapp(workerID int, numReduce int) error {
+func mapp(workerID int, numReduce int, taskType int32) error {
 	inputFile := fmt.Sprintf("dataset/%d.txt", workerID)
 	data, err := os.ReadFile(inputFile)
 	if err != nil {
 		return fmt.Errorf("failed to read file %s: %v", inputFile, err)
 	}
 	words := strings.Fields(string(data))
+	filename := filepath.Base(inputFile)
 
 	outputFiles := make([]*os.File, numReduce)
 	for i := 0; i < numReduce; i++ {
@@ -42,18 +48,25 @@ func mapp(workerID int, numReduce int) error {
 	}
 
 	for _, word := range words {
-		idx := ihash(word) % numReduce
-		_, err := fmt.Fprintf(outputFiles[idx], "%s %d\n", word, 1)
-		if err != nil {
-			return fmt.Errorf("failed to write to file pairs_%d: %v", idx, err)
+		idx := hash(word, numReduce)
+		if taskType == 1 {
+			_, err := fmt.Fprintf(outputFiles[idx], "%s %d\n", word, 1)
+			if err != nil {
+				return fmt.Errorf("failed to write to file pairs_%d: %v", idx, err)
+			}
+		} else if taskType == 2 {
+			_, err := fmt.Fprintf(outputFiles[idx], "%s %s\n", word, filename)
+			if err != nil {
+				return fmt.Errorf("failed to write to file pairs_%d: %v", idx, err)
+			}
 		}
 	}
 
-	log.Printf("Worker %d: Completed mappping; processed %d words", workerID, len(words))
+	log.Printf("Worker %d: Completed mapping; processed %d words", workerID, len(words))
 	return nil
 }
 
-func reduce(workerID int) error {
+func reduce(workerID int, taskType int32) error {
 	inputFile := fmt.Sprintf("dataset/pairs_%d.txt", workerID)
 	data, err := os.ReadFile(inputFile)
 	if err != nil {
@@ -63,33 +76,73 @@ func reduce(workerID int) error {
 		return fmt.Errorf("failed to read file %s: %v", inputFile, err)
 	}
 
-	counts := make(map[string]int)
-	lines := strings.Split(string(data), "\n")
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
+	if taskType == 1 {
+		wordCounts := make(map[string]int)
+		lines := strings.Split(string(data), "\n")
+		for _, line := range lines {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			parts := strings.Fields(line)
+			if len(parts) > 0 {
+				word := parts[0]
+				wordCounts[word]++
+			}
 		}
-		parts := strings.Fields(line)
-		if len(parts) > 0 {
-			word := parts[0]
-			counts[word]++
-		}
-	}
 
-	outputFile := "dataset/out.txt"
-	out, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s: %v", outputFile, err)
-	}
-	defer out.Close()
-
-	for word, count := range counts {
-		_, err := fmt.Fprintf(out, "%s %d\n", word, count)
+		outputFile := "dataset/out.txt"
+		out, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
-			return fmt.Errorf("failed to write to output file: %v", err)
+			return fmt.Errorf("failed to open file %s: %v", outputFile, err)
+		}
+		defer out.Close()
+
+		for word, count := range wordCounts {
+			_, err := fmt.Fprintf(out, "%s %d\n", word, count)
+			if err != nil {
+				return fmt.Errorf("failed to write to output file: %v", err)
+			}
+		}
+	} else if taskType == 2 {
+		invertedIndex := make(map[string]map[string]struct{})
+		lines := strings.Split(string(data), "\n")
+		for _, line := range lines {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			parts := strings.Fields(line)
+			if len(parts) >= 2 {
+				word := parts[0]
+				filename := parts[1]
+				_, exists := invertedIndex[word]
+				if !exists {
+					invertedIndex[word] = make(map[string]struct{})
+				}
+				invertedIndex[word][filename] = struct{}{}
+			}
+		}
+
+		outputFile := "dataset/out.txt"
+		out, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			return fmt.Errorf("failed to open file %s: %v", outputFile, err)
+		}
+		defer out.Close()
+
+		for word, files := range invertedIndex {
+			fileList := make([]string, 0, len(files))
+			for file := range files {
+				fileList = append(fileList, file)
+			}
+			_, err := fmt.Fprintf(out, "%s %s\n", word, strings.Join(fileList, ","))
+			if err != nil {
+				return fmt.Errorf("failed to write to output file: %v", err)
+			}
 		}
 	}
+
 	return nil
 }
 
@@ -115,7 +168,7 @@ func main() {
 
 	log.Printf("Worker %d: Received task: %s", *workerID, res.Task)
 	if res.Task == "mapper" {
-		mapp(*workerID, int(numReduce))
+		mapp(*workerID, int(numReduce), res.TaskType)
 		reportReq := &pb.ReportTaskCompletionRequest{
 			WorkerId: int32(*workerID),
 			Status:   "mapping_done",
@@ -125,7 +178,7 @@ func main() {
 			log.Fatalf("Worker %d: error reporting completion: %v", *workerID, err)
 		}
 	} else {
-		reduce(*workerID)
+		reduce(*workerID, res.TaskType)
 		reportReq := &pb.ReportTaskCompletionRequest{
 			WorkerId: int32(*workerID),
 			Status:   "completed",

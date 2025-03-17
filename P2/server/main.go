@@ -20,6 +20,7 @@ type server struct {
 	numReduce        int32
 	mappingDoneCount int32
 	mappingDoneMu    sync.Mutex
+	task             int32
 }
 
 func (s *server) RequestTask(ctx context.Context, req *pb.TaskRequest) (*pb.Task, error) {
@@ -28,7 +29,7 @@ func (s *server) RequestTask(ctx context.Context, req *pb.TaskRequest) (*pb.Task
 		taskAssigned = "reducer"
 	}
 	log.Printf("Master: Received task request from worker %d", req.WorkerId)
-	return &pb.Task{Task: taskAssigned, NumReduce: s.numReduce}, nil
+	return &pb.Task{Task: taskAssigned, NumReduce: s.numReduce, TaskType: s.task}, nil
 }
 
 func (s *server) ReportTaskCompletion(ctx context.Context, req *pb.ReportTaskCompletionRequest) (*pb.ReportTaskCompletionResponse, error) {
@@ -64,22 +65,15 @@ func SpawnWorkers(numWorkers int) {
 func main() {
 	numReducers := flag.Int("r", 1, "number of reducers")
 	numFiles := flag.Int("n", 1, "number of input files")
+	task := flag.Int("t", 1, "task to perform (1 - word count, 2 - inverted index)")
 	flag.Parse()
-
-	log.Printf("Master: Will spawn %d mapper worker(s)", *numFiles)
-	extraReducers := 0
-	if *numReducers > *numFiles {
-		extraReducers = *numReducers - *numFiles
-		log.Printf("Master: Will spawn additional %d reducer worker(s) after mapping", extraReducers)
-	} else {
-		log.Println("Master: No additional reducer workers to spawn.")
-	}
 
 	srv := &server{
 		numFiles:         int32(*numFiles),
 		numReduce:        int32(*numReducers),
 		mappingDoneCount: 0,
 		mappingDoneMu:    sync.Mutex{},
+		task:             int32(*task),
 	}
 
 	lis, err := net.Listen("tcp", ":50051")
