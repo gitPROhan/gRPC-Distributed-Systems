@@ -7,12 +7,15 @@ import (
 	"log"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	pb "github.com/gitPROhan/P3/protofiles"
+	"github.com/google/uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 )
 
 func LoggingInterceptor(
@@ -29,6 +32,43 @@ func LoggingInterceptor(
 	return resp, err
 }
 
+func authInterceptor(
+	ctx context.Context,
+	req interface{},
+	info *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (interface{}, error) {
+	log.Printf("Received gRPC request: %s", info.FullMethod)
+	if strings.HasSuffix(info.FullMethod, "/Authenticate") {
+		log.Println("Skipping authentication for Authenticate RPC")
+		return handler(ctx, req)
+	}
+	if strings.Contains(info.FullMethod, "Bank") {
+		log.Println("Skipping authentication for bank server communication")
+		return handler(ctx, req)
+	}
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return nil, fmt.Errorf("missing metadata")
+	}
+	token := md.Get("authorization")
+	if len(token) == 0 {
+		log.Println("Authorization token missing")
+		return nil, fmt.Errorf("unauthenticated: missing token")
+	}
+	if _, exists := authTokens[token[0]]; !exists {
+		log.Printf("Invalid token: %s", token[0])
+		return nil, fmt.Errorf("unauthenticated: invalid token")
+	}
+	log.Println("Authentication successful")
+	return handler(ctx, req)
+}
+
+const tokenFile = "gateway/auth_tokens.json"
+const bankFile = "gateway/bank_ports.json"
+
+var authTokens = make(map[string]string)
+
 type gatewayServer struct {
 	pb.UnimplementedGatewayServer
 	users              map[string]User
@@ -40,6 +80,54 @@ type User struct {
 	Password      string `json:"password"`
 	AccountNumber string `json:"account_number"`
 	Bank          string `json:"bank"`
+}
+
+func loadAuthTokens() {
+	file, err := os.ReadFile(tokenFile)
+	if err != nil {
+		if os.IsNotExist(err) {
+			authTokens = make(map[string]string)
+			return
+		}
+		log.Fatalf("Failed to load auth tokens: %v", err)
+	}
+	json.Unmarshal(file, &authTokens)
+}
+
+func loadBanks() (map[string]int32, error) {
+	file, err := os.ReadFile(bankFile)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return make(map[string]int32), nil
+		}
+		return nil, fmt.Errorf("failed to read bank file: %v", err)
+	}
+	var banks map[string]int32
+	err = json.Unmarshal(file, &banks)
+	if err != nil {
+		return nil, fmt.Errorf("failed to unmarshal bank data: %v", err)
+	}
+	return banks, nil
+}
+
+func saveAuthTokens() error {
+	file, err := os.Create(tokenFile)
+	if err != nil {
+		return fmt.Errorf("failed to create auth token file: %v", err)
+	}
+	defer file.Close()
+
+	data, err := json.Marshal(authTokens)
+	if err != nil {
+		return fmt.Errorf("failed to marshal auth tokens: %v", err)
+	}
+
+	_, err = file.Write(data)
+	if err != nil {
+		return fmt.Errorf("failed to write auth tokens to file: %v", err)
+	}
+
+	return nil
 }
 
 func loadUsers(filename string) (map[string]User, error) {
@@ -61,11 +149,18 @@ func (g *gatewayServer) Authenticate(ctx context.Context, req *pb.AuthRequest) (
 	if !exists || user.Password != req.Password {
 		return &pb.AuthResponse{Success: false}, nil
 	}
-	return &pb.AuthResponse{Success: true, AccountNumber: user.AccountNumber}, nil
+	token := uuid.New().String()
+	authTokens[token] = req.Username
+	saveAuthTokens()
+	return &pb.AuthResponse{Success: true, AccountNumber: user.AccountNumber, Token: token}, nil
 }
 
 func (g *gatewayServer) RegisterBankWithGateway(ctx context.Context, req *pb.BankInfo) (*pb.BankRegResponse, error) {
 	g.banks[req.BankName] = req.BankPort
+	file, _ := os.Create(bankFile)
+	defer file.Close()
+	data, _ := json.Marshal(g.banks)
+	_, _ = file.Write(data)
 	return &pb.BankRegResponse{Success: true}, nil
 }
 
@@ -131,7 +226,6 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 			log.Printf("Error calling Commit on sender bank: %v", err)
 			return &pb.TransferResponse{Success: false, Message: "Error finalizing transaction on sender bank"}, nil
 		}
-		time.Sleep(10 * time.Second)
 
 		return &pb.TransferResponse{Success: true}, nil
 	}
@@ -208,7 +302,6 @@ func (g *gatewayServer) TransferMoney(ctx context.Context, req *pb.TransferReque
 	}
 	log.Print("Receiver has committed")
 
-	time.Sleep(10 * time.Second)
 	return &pb.TransferResponse{Success: true}, nil
 }
 
@@ -256,6 +349,11 @@ func (g *gatewayServer) BalanceRequest(ctx context.Context, req *pb.AccountInfo)
 }
 
 func main() {
+	loadAuthTokens()
+	banks, err := loadBanks()
+	if err != nil {
+		log.Fatalf("Failed to load bank data: %v", err)
+	}
 	users, err := loadUsers("gateway/users.json")
 	if err != nil {
 		log.Fatalf("Failed to load users: %v", err)
@@ -266,8 +364,8 @@ func main() {
 		log.Fatalf("Failed to load TLS keys: %v", err)
 	}
 
-	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(LoggingInterceptor))
-	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users, banks: make(map[string]int32), transaction_status: make(map[string]string)})
+	grpcServer := grpc.NewServer(grpc.Creds(creds), grpc.ChainUnaryInterceptor(authInterceptor, LoggingInterceptor))
+	pb.RegisterGatewayServer(grpcServer, &gatewayServer{users: users, banks: banks, transaction_status: make(map[string]string)})
 
 	listener, err := net.Listen("tcp", ":50052")
 	if err != nil {

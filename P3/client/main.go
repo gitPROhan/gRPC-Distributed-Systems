@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,27 +16,73 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 )
 
 var (
 	pendingPayments []*pb.TransferRequest
 	mu              sync.Mutex
 	numAttempts     map[string]int
+	authToken       string
 )
 
-func tryTransfer(client pb.GatewayClient, req *pb.TransferRequest) {
-	numAttempts[req.TransactionId] = 1
+func newGatewayClient(authToken string, creds credentials.TransportCredentials) pb.GatewayClient {
+	authInterceptor := grpc.WithUnaryInterceptor(func(
+		ctx context.Context,
+		method string,
+		req, reply interface{},
+		cc *grpc.ClientConn,
+		invoker grpc.UnaryInvoker,
+		opts ...grpc.CallOption,
+	) error {
+		if authToken != "" {
+			ctx = metadata.AppendToOutgoingContext(ctx, "authorization", authToken)
+		}
+		return invoker(ctx, method, req, reply, cc, opts...)
+	})
+	conn, err := grpc.NewClient("localhost:50052", grpc.WithTransportCredentials(creds), authInterceptor)
+	if err != nil {
+		log.Fatalf("Failed to connect to gateway: %v", err)
+	}
+	return pb.NewGatewayClient(conn)
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func queuePayment(req *pb.TransferRequest) {
+	mu.Lock()
+	defer mu.Unlock()
+	pendingPayments = append(pendingPayments, req)
+}
+
+func isOfflineError(err error) bool {
+	if strings.Contains(err.Error(), "connection refused") ||
+		strings.Contains(err.Error(), "no such host") ||
+		strings.Contains(err.Error(), "network is unreachable") {
+		return true
+	}
+	return false
+}
+
+func tryTransfer(client pb.GatewayClient, req *pb.TransferRequest) {
+	numAttempts[req.TransactionId] = 0
+
+	ctx := metadata.AppendToOutgoingContext(context.Background(), "authorization", authToken)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	res, err := client.TransferMoney(ctx, req)
 	if err != nil {
+		if isOfflineError(err) {
+			fmt.Println("Client offline: Payment queued for retry.")
+			queuePayment(req)
+			return
+		}
+
 		if ctx.Err() == context.DeadlineExceeded {
 			fmt.Println("Request timed out: Payment queued for retry.")
 			queuePayment(req)
 			return
 		}
+
 		log.Printf("Failed to transfer money: %v", err)
 		return
 	}
@@ -45,12 +92,6 @@ func tryTransfer(client pb.GatewayClient, req *pb.TransferRequest) {
 	} else {
 		fmt.Println("Transfer successful, Transaction ID:", req.TransactionId)
 	}
-}
-
-func queuePayment(req *pb.TransferRequest) {
-	mu.Lock()
-	defer mu.Unlock()
-	pendingPayments = append(pendingPayments, req)
 }
 
 func retryPendingPayments(client pb.GatewayClient) {
@@ -69,13 +110,14 @@ func retryPendingPayments(client pb.GatewayClient) {
 		for _, req := range pendingPayments {
 			numAttempts[req.TransactionId] += 1
 
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-
+			ctx := metadata.AppendToOutgoingContext(context.Background(), "authorization", authToken)
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			res, err := client.TransferMoney(ctx, req)
 			cancel()
+
 			if err != nil {
-				if ctx.Err() == context.DeadlineExceeded {
-					fmt.Printf("Retry timed out for Transaction ID %s: Payment queued again.\n", req.TransactionId)
+				if isOfflineError(err) || ctx.Err() == context.DeadlineExceeded {
+					fmt.Printf("Retry number %d failed for Transaction ID %s: Payment queued again.\n", numAttempts[req.TransactionId], req.TransactionId)
 					if numAttempts[req.TransactionId] < 3 {
 						remainingPayments = append(remainingPayments, req)
 					}
@@ -112,19 +154,10 @@ func main() {
 		RootCAs: caCertPool,
 	})
 
-	conn, err := grpc.NewClient("localhost:50052", grpc.WithTransportCredentials(creds))
-	if err != nil {
-		log.Fatalf("Failed to connect to gateway: %v", err)
-	}
-	defer conn.Close()
-
 	numAttempts = make(map[string]int)
 
-	client := pb.NewGatewayClient(conn)
-
-	go retryPendingPayments(client)
-
 	var authRes *pb.AuthResponse
+
 	for {
 		var username, password string
 		fmt.Print("Enter username: ")
@@ -132,6 +165,7 @@ func main() {
 		fmt.Print("Enter password: ")
 		fmt.Scanln(&password)
 
+		client := newGatewayClient("", creds)
 		authRes, err = client.Authenticate(context.Background(), &pb.AuthRequest{
 			Username: username,
 			Password: password,
@@ -141,12 +175,16 @@ func main() {
 		} else if !authRes.Success {
 			log.Println("Authentication failed, invalid credentials.")
 		} else {
+			authToken = authRes.Token
 			break
 		}
 	}
 
 	fmt.Println("Authentication Successful")
 	fmt.Println("Account number:", authRes.AccountNumber)
+
+	client := newGatewayClient(authToken, creds)
+	go retryPendingPayments(client)
 
 	for {
 		var choice int
@@ -172,7 +210,8 @@ func main() {
 			tryTransfer(client, req)
 
 		} else if choice == 2 {
-			res, err := client.BalanceRequest(context.Background(), &pb.AccountInfo{
+			ctx := metadata.AppendToOutgoingContext(context.Background(), "authorization", authToken)
+			res, err := client.BalanceRequest(ctx, &pb.AccountInfo{
 				AccountNumber: authRes.AccountNumber,
 			})
 			if err != nil {

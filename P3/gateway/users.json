@@ -17,12 +17,12 @@
     "user4": {
         "password": "mypassword",
         "account_number": "20001",
-        "bank": "bank3"
+        "bank": "bank2"
     },
     "user5": {
         "password": "mypassword",
         "account_number": "20002",
-        "bank": "bank3"
+        "bank": "bank2"
     },
     "user6": {
         "password": "mypassword",
