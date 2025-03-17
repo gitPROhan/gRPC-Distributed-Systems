@@ -19,16 +19,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	LoadBalancer_GetServer_FullMethodName  = "/loadbalancer.LoadBalancer/GetServer"
 	LoadBalancer_ReportLoad_FullMethodName = "/loadbalancer.LoadBalancer/ReportLoad"
+	LoadBalancer_GetServer_FullMethodName  = "/loadbalancer.LoadBalancer/GetServer"
 )
 
 // LoadBalancerClient is the client API for LoadBalancer service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type LoadBalancerClient interface {
-	GetServer(ctx context.Context, in *Void, opts ...grpc.CallOption) (*LBResponse, error)
-	ReportLoad(ctx context.Context, in *ServerLoad, opts ...grpc.CallOption) (*LoadResponse, error)
+	ReportLoad(ctx context.Context, in *Load, opts ...grpc.CallOption) (*LoadResponse, error)
+	GetServer(ctx context.Context, in *Void, opts ...grpc.CallOption) (*ServerAssigned, error)
 }
 
 type loadBalancerClient struct {
@@ -39,20 +39,20 @@ func NewLoadBalancerClient(cc grpc.ClientConnInterface) LoadBalancerClient {
 	return &loadBalancerClient{cc}
 }
 
-func (c *loadBalancerClient) GetServer(ctx context.Context, in *Void, opts ...grpc.CallOption) (*LBResponse, error) {
+func (c *loadBalancerClient) ReportLoad(ctx context.Context, in *Load, opts ...grpc.CallOption) (*LoadResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(LBResponse)
-	err := c.cc.Invoke(ctx, LoadBalancer_GetServer_FullMethodName, in, out, cOpts...)
+	out := new(LoadResponse)
+	err := c.cc.Invoke(ctx, LoadBalancer_ReportLoad_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *loadBalancerClient) ReportLoad(ctx context.Context, in *ServerLoad, opts ...grpc.CallOption) (*LoadResponse, error) {
+func (c *loadBalancerClient) GetServer(ctx context.Context, in *Void, opts ...grpc.CallOption) (*ServerAssigned, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(LoadResponse)
-	err := c.cc.Invoke(ctx, LoadBalancer_ReportLoad_FullMethodName, in, out, cOpts...)
+	out := new(ServerAssigned)
+	err := c.cc.Invoke(ctx, LoadBalancer_GetServer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,8 +63,8 @@ func (c *loadBalancerClient) ReportLoad(ctx context.Context, in *ServerLoad, opt
 // All implementations must embed UnimplementedLoadBalancerServer
 // for forward compatibility.
 type LoadBalancerServer interface {
-	GetServer(context.Context, *Void) (*LBResponse, error)
-	ReportLoad(context.Context, *ServerLoad) (*LoadResponse, error)
+	ReportLoad(context.Context, *Load) (*LoadResponse, error)
+	GetServer(context.Context, *Void) (*ServerAssigned, error)
 	mustEmbedUnimplementedLoadBalancerServer()
 }
 
@@ -75,11 +75,11 @@ type LoadBalancerServer interface {
 // pointer dereference when methods are called.
 type UnimplementedLoadBalancerServer struct{}
 
-func (UnimplementedLoadBalancerServer) GetServer(context.Context, *Void) (*LBResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetServer not implemented")
-}
-func (UnimplementedLoadBalancerServer) ReportLoad(context.Context, *ServerLoad) (*LoadResponse, error) {
+func (UnimplementedLoadBalancerServer) ReportLoad(context.Context, *Load) (*LoadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReportLoad not implemented")
+}
+func (UnimplementedLoadBalancerServer) GetServer(context.Context, *Void) (*ServerAssigned, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetServer not implemented")
 }
 func (UnimplementedLoadBalancerServer) mustEmbedUnimplementedLoadBalancerServer() {}
 func (UnimplementedLoadBalancerServer) testEmbeddedByValue()                      {}
@@ -102,6 +102,24 @@ func RegisterLoadBalancerServer(s grpc.ServiceRegistrar, srv LoadBalancerServer)
 	s.RegisterService(&LoadBalancer_ServiceDesc, srv)
 }
 
+func _LoadBalancer_ReportLoad_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Load)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LoadBalancerServer).ReportLoad(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LoadBalancer_ReportLoad_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LoadBalancerServer).ReportLoad(ctx, req.(*Load))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LoadBalancer_GetServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Void)
 	if err := dec(in); err != nil {
@@ -120,24 +138,6 @@ func _LoadBalancer_GetServer_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
-func _LoadBalancer_ReportLoad_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ServerLoad)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(LoadBalancerServer).ReportLoad(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: LoadBalancer_ReportLoad_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(LoadBalancerServer).ReportLoad(ctx, req.(*ServerLoad))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // LoadBalancer_ServiceDesc is the grpc.ServiceDesc for LoadBalancer service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -146,12 +146,12 @@ var LoadBalancer_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*LoadBalancerServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "GetServer",
-			Handler:    _LoadBalancer_GetServer_Handler,
-		},
-		{
 			MethodName: "ReportLoad",
 			Handler:    _LoadBalancer_ReportLoad_Handler,
+		},
+		{
+			MethodName: "GetServer",
+			Handler:    _LoadBalancer_GetServer_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -159,14 +159,14 @@ var LoadBalancer_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	BackendServer_ComputeTask_FullMethodName = "/loadbalancer.BackendServer/ComputeTask"
+	BackendServer_PerformComputation_FullMethodName = "/loadbalancer.BackendServer/PerformComputation"
 )
 
 // BackendServerClient is the client API for BackendServer service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BackendServerClient interface {
-	ComputeTask(ctx context.Context, in *ComputeRequest, opts ...grpc.CallOption) (*ComputeResponse, error)
+	PerformComputation(ctx context.Context, in *ComputationRequest, opts ...grpc.CallOption) (*ComputationResponse, error)
 }
 
 type backendServerClient struct {
@@ -177,10 +177,10 @@ func NewBackendServerClient(cc grpc.ClientConnInterface) BackendServerClient {
 	return &backendServerClient{cc}
 }
 
-func (c *backendServerClient) ComputeTask(ctx context.Context, in *ComputeRequest, opts ...grpc.CallOption) (*ComputeResponse, error) {
+func (c *backendServerClient) PerformComputation(ctx context.Context, in *ComputationRequest, opts ...grpc.CallOption) (*ComputationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ComputeResponse)
-	err := c.cc.Invoke(ctx, BackendServer_ComputeTask_FullMethodName, in, out, cOpts...)
+	out := new(ComputationResponse)
+	err := c.cc.Invoke(ctx, BackendServer_PerformComputation_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (c *backendServerClient) ComputeTask(ctx context.Context, in *ComputeReques
 // All implementations must embed UnimplementedBackendServerServer
 // for forward compatibility.
 type BackendServerServer interface {
-	ComputeTask(context.Context, *ComputeRequest) (*ComputeResponse, error)
+	PerformComputation(context.Context, *ComputationRequest) (*ComputationResponse, error)
 	mustEmbedUnimplementedBackendServerServer()
 }
 
@@ -202,8 +202,8 @@ type BackendServerServer interface {
 // pointer dereference when methods are called.
 type UnimplementedBackendServerServer struct{}
 
-func (UnimplementedBackendServerServer) ComputeTask(context.Context, *ComputeRequest) (*ComputeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ComputeTask not implemented")
+func (UnimplementedBackendServerServer) PerformComputation(context.Context, *ComputationRequest) (*ComputationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PerformComputation not implemented")
 }
 func (UnimplementedBackendServerServer) mustEmbedUnimplementedBackendServerServer() {}
 func (UnimplementedBackendServerServer) testEmbeddedByValue()                       {}
@@ -226,20 +226,20 @@ func RegisterBackendServerServer(s grpc.ServiceRegistrar, srv BackendServerServe
 	s.RegisterService(&BackendServer_ServiceDesc, srv)
 }
 
-func _BackendServer_ComputeTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ComputeRequest)
+func _BackendServer_PerformComputation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ComputationRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(BackendServerServer).ComputeTask(ctx, in)
+		return srv.(BackendServerServer).PerformComputation(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: BackendServer_ComputeTask_FullMethodName,
+		FullMethod: BackendServer_PerformComputation_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(BackendServerServer).ComputeTask(ctx, req.(*ComputeRequest))
+		return srv.(BackendServerServer).PerformComputation(ctx, req.(*ComputationRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -252,8 +252,8 @@ var BackendServer_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*BackendServerServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "ComputeTask",
-			Handler:    _BackendServer_ComputeTask_Handler,
+			MethodName: "PerformComputation",
+			Handler:    _BackendServer_PerformComputation_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

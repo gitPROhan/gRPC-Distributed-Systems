@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"math"
 	"net"
 	"sync"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"google.golang.org/grpc"
 )
 
-func getAvailableServersFromEtcd() []string {
+func FetchServerList() []string {
 	cli, err := clientv3.New(clientv3.Config{
 		Endpoints:   []string{"localhost:2379"},
 		DialTimeout: 5 * time.Second,
@@ -43,7 +44,7 @@ type server struct {
 	Strategy   string
 }
 
-func (s *server) ReportLoad(ctx context.Context, req *lbpb.ServerLoad) (*lbpb.LoadResponse, error) {
+func (s *server) ReportLoad(ctx context.Context, req *lbpb.Load) (*lbpb.LoadResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadStatus[req.ServerAddress] = int(req.Load)
@@ -51,29 +52,24 @@ func (s *server) ReportLoad(ctx context.Context, req *lbpb.ServerLoad) (*lbpb.Lo
 	return &lbpb.LoadResponse{Message: "Load Updated"}, nil
 }
 
-func (s *server) GetServer(ctx context.Context, req *lbpb.Void) (*lbpb.LBResponse, error) {
+func (s *server) GetServer(ctx context.Context, req *lbpb.Void) (*lbpb.ServerAssigned, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	servers := getAvailableServersFromEtcd()
+	servers := FetchServerList()
 	if len(servers) == 0 {
-		return &lbpb.LBResponse{ServerAddress: ""}, nil
+		return &lbpb.ServerAssigned{ServerAddress: ""}, nil
 	}
 
-	// fmt.Println("Available servers from etcd:")
-	// for _, server := range servers {
-	// 	fmt.Println(server)
-	// }
-
 	var selectedServer string
-	switch s.Strategy {
-	case "pick_first":
+
+	if s.Strategy == "pick_first" {
 		selectedServer = servers[0]
-	case "round_robin":
+	} else if s.Strategy == "round_robin" {
 		selectedServer = servers[s.counter%len(servers)]
 		s.counter++
-	case "least_load":
-		minLoad := int(^uint(0) >> 1)
+	} else if s.Strategy == "least_load" {
+		minLoad := math.MaxInt
 		for _, server := range servers {
 			load := s.loadStatus[server]
 			if load < minLoad {
@@ -81,12 +77,12 @@ func (s *server) GetServer(ctx context.Context, req *lbpb.Void) (*lbpb.LBRespons
 				selectedServer = server
 			}
 		}
-	default:
+	} else {
 		selectedServer = servers[0]
 	}
 
 	log.Printf("Selected server: %s (Strategy: %s)\n", selectedServer, s.Strategy)
-	return &lbpb.LBResponse{ServerAddress: selectedServer}, nil
+	return &lbpb.ServerAssigned{ServerAddress: selectedServer}, nil
 }
 
 func main() {

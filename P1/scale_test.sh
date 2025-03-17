@@ -1,8 +1,8 @@
 #!/bin/bash
 
-NUM_SERVERS=15
-
-NUM_CLIENTS=20
+NUM_SERVERS=8
+NUM_CLIENTS=30
+TOTAL_CORES=$(nproc)
 
 LOG_DIR="logs"
 mkdir -p $LOG_DIR
@@ -28,9 +28,11 @@ go run lb/main.go --strategy=least_load > "$LB_LOG" 2>&1 &
 LB_PID=$!
 sleep 2
 
-echo "Spawning $NUM_SERVERS backend servers..."
-for ((i=1; i<=NUM_SERVERS; i++)); do
-    go run server/main.go >> "$SERVER_LOG" 2>&1 &
+echo "Spawning $NUM_SERVERS backend servers (Distributed across $TOTAL_CORES CPU cores)..."
+for ((i=0; i<NUM_SERVERS; i++)); do
+    CORE=$((i % TOTAL_CORES))
+    echo "Starting Server $i on CPU Core $CORE"
+    taskset -c $CORE go run server/main.go >> "$SERVER_LOG" 2>&1 &
     sleep 0.5
 done
 
@@ -44,7 +46,9 @@ done
 
 sleep 10
 
-    echo "Stopping Load Balancer..."
+echo "Stopping Load Balancer..."
 kill $LB_PID
 
 echo "Scale test completed. Logs stored in $LOG_DIR"
+
+echo "Monitoring performance using htop..."
