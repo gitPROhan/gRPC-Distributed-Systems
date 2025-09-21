@@ -1,5 +1,0 @@
-properly but can it test
-the working and output the
-correct answers in the
-right way along woth the reduce
-test accurate order

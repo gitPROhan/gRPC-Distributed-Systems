@@ -1,4 +1,0 @@
-this is a this a story
-that can can be used to
-to test the working of
-map reduce properly

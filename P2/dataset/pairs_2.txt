@@ -1,7 +1,0 @@
-can 0.txt
-can 0.txt
-map 0.txt
-can 1.txt
-correct 1.txt
-right 1.txt
-woth 1.txt

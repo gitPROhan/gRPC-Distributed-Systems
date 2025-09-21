@@ -1,0 +1,44 @@
+# ------------------------
+# Go module files
+# ------------------------
+go.sum
+go.mod
+
+# ------------------------
+# Compiled files / binaries
+# ------------------------
+*.exe
+*.out
+*.o
+*.a
+*.so
+
+# ------------------------
+# Logs
+# ------------------------
+**/logs/*.txt
+
+# ------------------------
+# Dataset / temporary files
+# ------------------------
+**/dataset/*.txt
+**/dataset/*.pyc
+
+# ------------------------
+# Proto generated files (optional, can regenerate)
+# ------------------------
+**/protofiles/*.pb.go
+
+# ------------------------
+# Certificates / keys / tokens
+# ------------------------
+**/certificates/*
+**/auth_tokens.json
+**/gateway/*.json
+**/server/*.json
+
+# ------------------------
+# OS generated files
+# ------------------------
+.DS_Store
+Thumbs.db
